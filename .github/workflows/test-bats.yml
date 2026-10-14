@@ -1,0 +1,47 @@
+name: Test Bats Suites
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "agents/**"
+      - "tools/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/test-bats.yml"
+  pull_request:
+    paths:
+      - "agents/**"
+      - "tools/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/test-bats.yml"
+  workflow_dispatch:
+
+jobs:
+  test-bats:
+    name: Run bats suites
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v21
+
+      - name: Configure AppArmor for bubblewrap
+        run: |
+          # Suites that launch agent-sandbox need bwrap's user namespaces.
+          sudo tee /etc/apparmor.d/nix-bwrap << 'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile nix-bwrap /nix/store/*/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          sudo apparmor_parser -r /etc/apparmor.d/nix-bwrap
+
+      - name: Run bats suites
+        run: nix develop .#default --command bats tools/test-claude-auth.bats
