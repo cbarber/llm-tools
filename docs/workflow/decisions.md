@@ -1,0 +1,141 @@
+# Selected workflow decisions
+
+Status: decisions reached through grilling, recorded for implementation.
+Read [architecture](architecture.md) for the combined flow and
+[program design](program-design.md) for the implementation pieces.
+[Mojo policy](mojo.md) remains binding. Source research is linked from
+[the collection index](../workflow.md); upstream instructions are not adopted wholesale.
+
+## Select established pieces rather than a new methodology
+
+| Area | Selection | Adaptation or boundary |
+| --- | --- | --- |
+| Work classification | Bounded and design-bearing paths | Depth follows consequential unresolved choices, not a file-count threshold. |
+| Interview | Pocock's prerequisite-ready question frontier | Research facts before asking the user to decide; independent questions can share a round. |
+| Product discussion | Dex's product-first guidance | Agree on problem, success evidence, and solution before technical design; out-of-scope items are specific ruled-out alternatives. |
+| Technical design | Dex's system and program design | Separate human approvals; selective contracts, signatures, call trees, seams, and file responsibilities. |
+| Implementation contract | Pocock's spec and tickets | Reference approved design; do not also generate Dex's structure outline. |
+| Implementation progression | Pocock ticket dependencies with Dex-like sequential progression | One ticket at a time, not Pocock's maximum-concurrency frontier. |
+| Implementation discipline | Mojo initialization, editing, commits, and history | Front-load instructions instead of event-triggered policy injection. |
+| Review | Addy's fresh artifact-and-contract review, judged against a proof list on Poteto's proof levels | One review per slice; the integrated result re-runs the combined proof list instead; no mandatory cross-model offer every cycle. |
+| Correction | Reviewer-authored SHA-targeted fixup proposals; re-run evidence instead of re-review | Orchestrator accepts/rejects and rules disputed proof levels; this is a local adaptation, not Addy's prescribed role split. |
+| Context renewal | Reasoned handoff plus in-place Claude compaction through Herdr | Use the current pane; no background-session/attach workflow. |
+
+Poteto's concrete safety-proof approach remains useful to the less-front-loaded
+bounded path. It is not a substitute implementation backbone for `implement-spec`
+or `implement-outline`. General-purpose implementation and test-first technique
+are different choices.
+
+## Design approval permits learning, not silent overrides
+
+- Early design's purpose is to surface consequential decisions sooner.
+- Do not specify every implementation detail or freeze illustrative sketches.
+- Implementers may fill in details left open.
+- Overriding an agreed architecture or program decision requires human review again.
+- Present the changed decision and consequences; review the whole affected section
+  when its relationships change. Unaffected approvals remain valid.
+- Keep the design document coherent rather than append a transcript of decisions.
+- A context reset does not reopen approval or grant new authority.
+- Confirm testing seams during the existing design discussion when practical.
+  `to-spec` records the agreement and asks only for a missing decision.
+
+## Implementation continues within approved scope
+
+- Bounded work can be implemented in the main conversation.
+- Planned multi-slice work uses a fresh implementer for each ticket, coordinated
+  by the main conversation.
+- Execute one ticket at a time. Finish verification and review/correction before
+  advancing to the next unblocked ticket.
+- Continue ordinary approved implementation without permission-to-proceed prompts.
+- TDD is available when appropriate or requested, but invoking `tdd` is not
+  mandatory for every ticket. Tickets specify behavior and verification requirements.
+- Initialization includes agent/sandbox identification, Git state, and active work.
+  Routine `forge pr status` and `forge pr next-action` are largely redundant with
+  the work record; use Forge at actual PR interaction steps.
+
+## Reviewers propose fixes; the orchestrator accepts them
+
+- A scope is done when every acceptance criterion is proven at its stated proof
+  level: assertion, source reference, failure-path exclusion, real-code
+  execution, running-system reproduction. A fresh reader always finds
+  something, so review without this definition runs to its round bound.
+- Each criterion carries its proof: the evidence that would show it, the level,
+  and the failure that level catches; the lowest level that catches the failure
+  that matters. `to-tickets` writes it; an implementer whose ticket lacks one
+  writes it before its first edit, and the human sees it at final review.
+- Review each meaningful slice once, after implementation. For a bounded change,
+  its safety facts are the proof list and one review serves both purposes.
+- Every review has fresh context, through a subagent or separate agent session.
+  Do not inherit the author's conversation as the reviewer's reasoning.
+- One reviewer judges each criterion's evidence against its level in both
+  directions, applies the standards in the same pass, and adds an item only by
+  showing a defect, not by doubting; no separate standards and spec reviewers.
+  Reconcile findings against actual code and evidence rather than treating the
+  reviewer as authoritative.
+- Reviewers may author fixup commits targeting the owning SHAs. The orchestrator
+  accepts or rejects them; reviewer proposals do not automatically enter the
+  implementation branch.
+- Verify accepted changes by re-running the evidence of open items and of proven
+  items the fix touched; no fresh-context re-review. A disputed level neither
+  side settles by showing a failure is the orchestrator's ruling, recorded for
+  the human.
+- The integrated result is not reviewed again: every approved ticket's proof
+  list, with the items reviews added, is re-run at the integrated HEAD, since a
+  later ticket can break an earlier one, and presented in the pull request.
+- Allow at most three correction rounds after the initial review, for both slice
+  and integrated scope. Unresolved substantive findings at the limit return to the user.
+- Track rounds durably. Do not reset the count at compaction.
+- Accepted fixups are folded into owning commits before publication. Preserve
+  distinct atomic purposes, working retained history, and final human review/stamping.
+
+## Continuation and renewal stay in the interactive workflow
+
+- Stop's purpose is to keep an already-instructed agent moving when possible.
+  It is not the mechanism for injecting editing or review policy at tool triggers.
+- Load applicable skills at entry; reload them at recovery entry after renewal.
+- Default to `/compact` in the current Herdr pane, backed by a reasoned handoff.
+  This choice can change later.
+- Missing or failed reasoned handoff pauses for human intervention. No blind
+  compaction fallback is approved; observe failures before automating around them.
+- Waiting for a human decision and final human review are deliberate stops.
+- A background Claude session followed by attach was rejected.
+- Workspace/tab arrangement is organizational, not a context-renewal mechanism.
+  Do not create a new tab or conversation for every sequential slice by default.
+
+## Keep continuation state small and reference-rich
+
+- Use one `work.json` in a durable home-directory work folder, with the active
+  session pointing to it.
+- Track current ticket/next action, any human gate, correction round, branch, and
+  references to existing artifacts.
+- Include agent/tool/session IDs so existing tooling can retrieve historical context.
+- The coordinator advances progress after reconciling results. Workers return
+  reports instead of independently advancing shared workflow state.
+- Do not store a Herdr pane reference, commit ranges, or transcript paths.
+- Do not build a transcript reader or recovery subsystem just to add reference links.
+- Fixup SHAs belong to correction proposals; rejecting commit-range tracking in
+  `work.json` does not remove SHA-targeted fixups from the engineering workflow.
+
+## Front-load native Claude skills
+
+- Use Claude's documented executable-skill syntax: inline `!` commands or fenced
+  blocks opened with three backticks followed by `!`.
+- Adapt the existing Mojo `{exec}` blocks for this Claude workflow; do not introduce
+  a custom Markdown renderer or competing executable standard.
+- Herdr submits the entry/resume skill invocation. Claude loads the skill and runs
+  its executable initialization through the native mechanism.
+- Personal language-style reference skills supply portable preferences; repository
+  instructions and tool configuration take precedence. Select applicable guidance
+  at entry for both implementers and fixup reviewers.
+
+## Explicitly excluded or deferred
+
+- No maintenance/debt register; concrete concerns become linked follow-up tickets.
+- No exhaustive upfront specification or duplicated outline/ticket decomposition.
+- No automatic override of agreed design, blind renewal, or agent final-human stamp.
+- No mandatory TDD experiment was selected; the earlier question contrasting TDD
+  with blast-radius as implementation alternatives was withdrawn.
+- No wholesale adoption of Jesse's ledger machinery, five-round limit, or autonomous
+  rulings beyond a disputed proof level; only the durable progress precedent is relevant.
+- Thresholds, record naming, native API compatibility, and transport timing are
+  implementation/validation details. They must not become an open-ended interview.
