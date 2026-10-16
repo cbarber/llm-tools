@@ -20,9 +20,19 @@ export SETTINGS_TEMPLATE="${SETTINGS_TEMPLATE}"
 # uids from the user namespace fence already created. Matches sandboxed-opencode.
 if [[ "${AGENT_SANDBOX:-true}" == "true" ]] && [[ -x "$AGENT_SANDBOX_SCRIPT" ]]; then
   sandboxed-claude() {
-    agent-sandbox claude --allow-dangerously-skip-permissions --dangerously-skip-permissions "$@"
+    (
+      # agent-sandbox is a function, which exec would look up on PATH instead.
+      exec "$AGENT_SANDBOX_SCRIPT" claude --allow-dangerously-skip-permissions --dangerously-skip-permissions "$@"
+    )
   }
   export -f sandboxed-claude
+  # The sandbox bounds what rm can reach, so these unanswerable bypass-mode
+  # prompts only stall unattended agents.
+  export CLAUDE_CODE_DISABLE_INLINE_SHELL_RM_PROMPT=1
+  export CLAUDE_CODE_DISABLE_SUBSTITUTION_RM_PROMPT=1
+  # Herdr does not detect the sandboxed process as Claude without it, as for
+  # sandboxed-opencode.
+  [[ -n "${HERDR_PANE_ID:-}" ]] && export HERDR_AGENT=claude
 fi
 
 ${SETUP_SETTINGS_SCRIPT}

@@ -45,6 +45,7 @@
             buildInputs =
               with pkgs;
               [
+                claude-code
                 typescript
                 vtsls
                 bun

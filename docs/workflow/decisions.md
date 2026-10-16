@@ -95,17 +95,72 @@ are different choices.
 
 ## Continuation and renewal stay in the interactive workflow
 
-- Stop's purpose is to keep an already-instructed agent moving when possible.
+- Continuation's purpose is to keep an already-instructed agent moving when possible.
   It is not the mechanism for injecting editing or review policy at tool triggers.
 - Load applicable skills at entry; reload them at recovery entry after renewal.
 - Default to `/compact` in the current session, backed by a reasoned handoff.
   This choice can change later.
 - Missing or failed reasoned handoff pauses for human intervention. No blind
   compaction fallback is approved; observe failures before automating around them.
+- The coordinator-renewal mod renews the coordinator. It reads the session's
+  context size from Claude Code's `session.measure`, reported at each turn's
+  end; past one threshold, 150k tokens by default (`CLAUDE_RENEWAL_TOKENS`), it
+  runs `/mojo-handoff` at the coordinator's main-loop turn end, then `/compact`
+  and `/mojo-resume` at the handoff turn's end. The default sits far below the
+  window because one long turn can overshoot it. It renews only the recorded
+  coordinator while the record says continue, and does not compact when the
+  handoff it asked for is not current. It does not wait for idle: a running
+  workflow keeps the session busy until it notifies, and a Claude Code
+  2.1.358 probe showed `/compact` completing mid-workflow with the
+  workflow's notification still arriving after.
+- The same mod continues approved work, so one place decides between renewal
+  and continuation. At the recorded coordinator's main-loop turn end, while
+  the record says continue, it submits the record's next action as a prompt;
+  a prompt submitted later, at idle, is lost in a `claude -p` run. Past the
+  threshold renewal runs at that turn end instead. It does not
+  continue while a background agent or workflow run is going, while a
+  handoff is current and not yet renewed from, or after the human stops a
+  turn until the human prompts again; three continuations without a record
+  write end it. It replaces the earlier Stop hook.
+- Claude Code's automatic compaction waits until 400k tokens
+  (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the settings template), far past the
+  mod's threshold, so it does not compact the coordinator before the mod has
+  asked for a handoff. It stays on because the mod renews only a continuing
+  coordinator: sessions with no record, or with finished or gated work, grew
+  past 700k with compaction off. No hook blocks compaction: a block at the
+  context limit can leave the session stuck, so a compaction the mod did not
+  start proceeds and mojo-resume pauses on the missing handoff. Its
+  compaction of an idle session is off (`idleCompaction: false`).
+- The mod runs in the Claude Code process, inside the agent sandbox, so
+  nothing outside the sandbox drives the session and the sandbox never gets
+  the Herdr socket.
+- Herdr recognizes the sandboxed Claude by `HERDR_AGENT=claude`, which the Claude
+  Code shell exports in a Herdr pane; Herdr reads process environments, as it
+  does `HERDR_AGENT=opencode` for sandboxed OpenCode. Its Claude integration only
+  reports session identity, which is not relayed.
 - Waiting for a human decision and final human review are deliberate stops.
 - A background Claude session followed by attach was rejected.
 - Workspace/tab arrangement is organizational, not a context-renewal mechanism.
   Do not create a new tab or conversation for every sequential slice by default.
+
+## Researched renewal tools are not installed
+
+Their source was inspected while building renewal; the flow uses its own small
+pieces instead, for these reasons.
+
+- Herdr Context Meter: a Herdr plugin whose status line feeds a pane that joins
+  sessions to panes through `herdr agent list`. The renewal mod needs only its
+  own session's size, which Claude Code reports to it without Herdr.
+- Compact Handoff: its own Stop request and prompt advisory, with a mechanical
+  PreCompact note as the floor and handoff freshness judged by age and token
+  growth. A second Stop controller would compete with the one shared decision,
+  and neither the mechanical note nor age shows the handoff fits current work.
+- Safe Compact: a Herdr plugin that compacts any idle Claude pane it maps, and
+  past a hard threshold compacts without a handoff. That is the rejected blind
+  fallback; the mod here acts only on its own session.
+- Claude auto-compactor: a daemon that compacts idle sessions through Herdr
+  before the prompt cache expires, with no handoff. Its lesson holds here: the
+  mod waits for compaction to complete, not for its submission.
 
 ## Keep continuation state small and reference-rich
 

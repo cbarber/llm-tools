@@ -1,9 +1,10 @@
 ---
 id: TASK-134
 title: Claude never auto-compacts the coordinator
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-30 22:35'
+updated_date: '2026-12-31 00:38'
 labels: []
 dependencies:
   - TASK-133
@@ -20,7 +21,7 @@ Only the mod compacts the coordinator, always after a handoff: automatic compact
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The coordinator session runs with automatic compaction off and the mod's compaction still works. Proof: tmux session filled past autoCompactWindow, no auto compaction, then mod compaction; running-system reproduction; catches native compaction preempting the mod.
-- [ ] #2 The PreCompact handoff hook and its bookkeeping are removed, and a manual /compact proceeds unblocked. Proof: removal in source plus the settings bats suite; real-code execution; catches a lingering block that can stick the session at the limit.
-- [ ] #3 After a compaction without a current handoff, /mojo-resume pauses on the missing handoff. Proof: existing mojo-resume bun test; real-code execution; catches resume continuing blind.
+- [x] #1 The coordinator session runs with automatic compaction off and the mod's compaction still works. Proof: tmux session filled past autoCompactWindow, no auto compaction, then mod compaction; running-system reproduction; catches native compaction preempting the mod.
+- [x] #2 The PreCompact handoff hook and its bookkeeping are removed, and a manual /compact proceeds unblocked. Proof: removal in source plus the settings bats suite; real-code execution; catches a lingering block that can stick the session at the limit.
+- [x] #3 After a compaction without a current handoff, /mojo-resume pauses on the missing handoff. Proof: existing mojo-resume bun test; real-code execution; catches resume continuing blind.
 <!-- AC:END -->

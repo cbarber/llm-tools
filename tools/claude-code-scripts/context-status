@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Claude Code status line: shows the context size.
+
+set -euo pipefail
+
+input=$(cat)
+tokens=$(jq -r '.context_window.current_usage // empty
+  | [.input_tokens, .cache_read_input_tokens, .cache_creation_input_tokens, .output_tokens] | map(. // 0) | add' <<<"$input" 2>/dev/null) || true
+[[ "$tokens" =~ ^[0-9]+$ ]] || tokens=""
+size=$(jq -r '.context_window.context_window_size // empty' <<<"$input" 2>/dev/null) || true
+[[ "$size" =~ ^[1-9][0-9]*$ ]] || size=""
+
+if [[ -z "$tokens" ]]; then
+  echo "ctx –"
+elif [[ "$size" =~ ^[1-9][0-9]*$ ]]; then
+  echo "ctx $((tokens / 1000))k/$((size / 1000))k ($((tokens * 100 / size))%)"
+else
+  echo "ctx $((tokens / 1000))k"
+fi

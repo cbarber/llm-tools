@@ -1,0 +1,35 @@
+name: Test Claude Code Mods
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "agents/claude-code/mods/**"
+      - "flake.nix"
+      - "flake.lock"
+      - "overlays/**"
+      - ".github/workflows/test-mods.yml"
+  pull_request:
+    paths:
+      - "agents/claude-code/mods/**"
+      - "flake.nix"
+      - "flake.lock"
+      - "overlays/**"
+      - ".github/workflows/test-mods.yml"
+  workflow_dispatch:
+
+jobs:
+  test-mods:
+    name: Run mod tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+
+      # The test kit runs offline and without Claude credentials.
+      - name: Run coordinator-renewal tests
+        run: nix develop .#default --command claude plugin test agents/claude-code/mods/coordinator-renewal

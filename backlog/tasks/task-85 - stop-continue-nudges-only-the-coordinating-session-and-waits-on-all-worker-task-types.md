@@ -3,9 +3,10 @@ id: TASK-85
 title: >-
   stop-continue nudges only the coordinating session and waits on all worker
   task types
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-10-16 18:24'
+updated_date: '2026-12-12 06:33'
 labels:
   - claude-code
   - follow-up
@@ -24,6 +25,6 @@ Follow-up from TASK-64 review. The hook nudges every session in a checkout whose
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A session that is not coordinating the record is not nudged
-- [ ] #2 Running workflow and teammate background tasks suppress the nudge like subagents
+- [x] #1 A session that is not coordinating the record is not nudged
+- [x] #2 Running workflow and teammate background tasks suppress the nudge like subagents
 <!-- AC:END -->

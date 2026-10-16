@@ -15,12 +15,15 @@ the example interfaces below are descriptive, not existing APIs.
 | Review entry | Fresh artifact/contract review; produce findings and optional SHA-targeted fixup proposals. |
 | Handoff/resume entry | Write reasoned handoff; reload applicable instructions and current-work references after renewal. |
 | Work-record helper | Read/update the small JSON record and expose a continuation check. |
-| Stop hook | Nudge approved remaining work; allow human gates and completed agent work to stop. |
-| Renewal mod | Compact the current session after handoff readiness, wait for it to complete, then submit resume entry. |
+| Renewal mod | Continue approved remaining work at the coordinator's turn end, allowing human gates and completed agent work to stop; past the threshold, compact the current session after handoff readiness, wait for it to complete, then submit resume entry. |
 
 Use existing native mechanisms before adding glue. There is no custom executable
-Markdown renderer, transcript parser, worker fleet manager, or independent workflow
-framework in this plan.
+Markdown renderer or worker fleet manager in this plan. Claude Code's dynamic
+workflows are the execution mechanism and the extension point: each ticket runs
+as one workflow run of the role agents, and a repository adds steps to it through
+saved project workflows, nested workflow scripts, `args`, and its own agents and
+skills. The renewal mod takes the context size from Claude Code itself, so
+nothing reads the transcript.
 
 ## Claude renders executable skill initialization
 
@@ -178,22 +181,23 @@ renewal mod sees the context past its threshold
 
 Handoff readiness must relate to the current work; age/file existence alone is not
 proof that an agreed decision or human gate was preserved. The main agent records
-the reasoned handoff outcome. A mechanical PreCompact note can supplement it but
-cannot authorize the rejected blind fallback.
+the reasoned handoff outcome.
 
 The resume entry reuses the current session. Capture agent/tool/session IDs through
 native results/hooks as supported, and use existing session tooling for selective
-historical context. No custom transcript reader is required. An old worker ID
+historical context. No transcript reader is required. An old worker ID
 is not automatically a valid continuation handle in a different parent session.
 
-Validate the native auto-compaction interaction, Stop timing, readiness detection,
-and completion observation before enabling the loop. If the handoff/renewal sequence
-fails, preserve the work and stop for intervention. Do not silently change to
-background-session launch, same-pane clear, or emergency blind compaction.
+Validate readiness detection and completion observation before enabling the
+loop. If the handoff/renewal sequence fails, preserve the work and stop for
+intervention. Do not silently change to background-session launch, same-pane
+clear, or emergency blind compaction.
 
 ## Reuse existing integration mechanisms
 
-These are researched candidates, not installed dependencies or adopted packages:
+These were researched candidates, not installed dependencies or adopted packages.
+[Decisions](decisions.md#researched-renewal-tools-are-not-installed) records why
+the four renewal tools were not used.
 
 | Candidate | Useful mechanism | Required adaptation/validation |
 | --- | --- | --- |
@@ -208,9 +212,9 @@ commands. A minimal shared decision/check is preferable to installing independen
 loops unchanged. Exact reuse versus small adaptation should follow source inspection
 and testing, not an expanded architecture.
 
-Primary platform contracts: [Claude skills](https://code.claude.com/docs/en/skills#inject-dynamic-context),
-[Stop hooks](https://code.claude.com/docs/en/hooks#stop), and
-Claude Code mods' `session.measure`, `session.state` and `$.command.run`.
+Primary platform contracts: [Claude skills](https://code.claude.com/docs/en/skills#inject-dynamic-context)
+and Claude Code mods' `session.measure`, `session.state`, `turn.complete`,
+`$.prompt.submit` and `$.command.run`.
 
 ## Wire into repository sources, not generated configuration
 
@@ -221,7 +225,7 @@ Claude Code mods' `session.measure`, `session.state` and `$.command.run`.
 | `agents/claude-code/default.nix` and setup shell | Package selected Claude-native skills/helpers and entry environment. |
 | `agents/skills/mojo-*` | Authoritative policy sources; adapt executable initialization for Claude without writing a renderer. |
 | `tools/setup-shared-shell.sh` | Verify actual skill installation/discovery in Claude-recognized locations. |
-| `tools/agent-sandbox.sh` and `tools/setup-sandbox-paths.sh` | Verify allowed durable-store and Herdr socket access. |
+| `tools/agent-sandbox.sh` and `tools/setup-sandbox-paths.sh` | Verify allowed durable-store access; keep the Herdr socket out of the sandbox. |
 
 Recheck current files before editing. Documentation records a target, not a tested
 runtime. Preserve unrelated user work and use minimal edits.
@@ -252,7 +256,8 @@ Dex outline. Publish actual implementation tickets through the selected Pocock f
 - Compaction counts once it completes, not once it is submitted.
 - Handoff failure pauses for the user; no integration uses blind fallback.
 - Current-session handoff/compact/resume restores the interrupted permitted action.
-- Agent completion stops at final human review, with Mojo-compliant retained history.
+- Agent completion pushes a draft pull request, answers the forge's agent reviews,
+  and stops at final human review with Mojo-compliant retained history.
 
 Choose exact thresholds and operational tuning from these checks. Do not expand
 the continuation record to solve speculative failures before observing them.

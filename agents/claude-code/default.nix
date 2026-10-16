@@ -21,6 +21,7 @@ pkgs.mkShell {
     export SETUP_SETTINGS_SCRIPT="${./setup-settings.sh}"
     export AGENT_SANDBOX_SCRIPT="${../../tools/agent-sandbox.sh}"
     export AGENTS_SKILLS_DIR="${../../agents/skills}"
+    export CLAUDE_CODE_PLUGIN_DIRS="${./mods/coordinator-renewal}''${CLAUDE_CODE_PLUGIN_DIRS:+:$CLAUDE_CODE_PLUGIN_DIRS}"
     export TOOLS_DIR="${../../tools}"
     export FENCE_PATH="${tools.fence}/bin/fence"
     export IRON_PROXY_PATH="${tools.iron-proxy}/bin/iron-proxy"

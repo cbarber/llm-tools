@@ -19,15 +19,13 @@ current interactive Claude conversation
   ├─ review: fresh artifact/contract review + fixup proposals
   └─ progress: small work.json + references to existing artifacts
 
-continuation hook
-  └─ nudge approved unfinished work; allow intentional human stops
-
-renewal mod
-  └─ reasoned handoff → compact current session → resume entry
+coordinator-renewal mod
+  ├─ continuation: nudge approved unfinished work; allow intentional human stops
+  └─ renewal: reasoned handoff → compact current session → resume entry
 ```
 
 This is not an independent scheduler choosing product or engineering direction.
-The hook keeps the instructed agent moving from recorded progress. The renewal mod
+The mod keeps the instructed agent moving from recorded progress and
 renews context; it has no task-completion or human-approval authority.
 
 ## Bounded work avoids unnecessary front-loading
@@ -61,7 +59,9 @@ ground problem and codebase
   → Pocock vertical tickets and blocking relationships
   → human approval of ticket breakdown
   → sequential implementation / verification / review / correction
-  → final integrated review / correction
+  → integrated proof list re-run / correction
+  → draft pull request (starts forge agent reviews)
+  → answer forge agent reviews / correction
   → final human review
 ```
 
@@ -128,10 +128,12 @@ Compaction is the initial choice, not an irrevocable architecture constraint.
 Conversation boundaries need not coincide with design stages or ticket boundaries.
 A renewed context does not reopen approved decisions or clear a pending human gate.
 
-Native auto-compaction interaction and failure handling must be tested so the
-chosen intervention policy has a chance to run before exhaustion. A mechanical
-PreCompact checkpoint may supply evidence, but does not replace the required
-reasoned handoff or authorize blind fallback.
+In sessions the Claude Code shell launches, Claude Code's automatic
+compaction waits until 400k tokens (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`) and
+idle compaction is off (`idleCompaction: false`), so the renewal mod compacts
+a continuing coordinator first, after a handoff, while other sessions still
+compact. A compaction the mod did not start, such as a typed /compact or
+the 400k one, proceeds, and mojo-resume pauses on the missing handoff.
 
 ## Intentional stops remain intentional
 
@@ -141,8 +143,8 @@ review. Grilling is interactive; automation does not answer its questions.
 
 Premature stops during approved execution are different: a worker may have returned
 but review remains, proposals may await reconciliation, another approved ticket
-may be ready, or renewed context may need pickup. These are the continuation
-hook's purpose. Herdr's terminal `done` state alone does not establish work completion.
+may be ready, or renewed context may need pickup. These are the continuation's
+purpose. Herdr's terminal `done` state alone does not establish work completion.
 
 ## Source behavior and local adaptations remain distinguishable
 

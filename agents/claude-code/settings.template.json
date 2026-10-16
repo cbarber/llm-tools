@@ -1,9 +1,27 @@
 {
+  "autoCompactEnabled": true,
+  "idleCompaction": false,
   "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000",
     "BASH_DEFAULT_TIMEOUT_MS": "300000",
     "BASH_MAX_TIMEOUT_MS": "600000"
   },
+  "statusLine": {
+    "type": "command",
+    "command": "context-status"
+  },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "compact-resume"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "matcher": "",
