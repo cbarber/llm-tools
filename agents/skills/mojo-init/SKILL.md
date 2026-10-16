@@ -15,7 +15,7 @@ You are running in a sandboxed environment by default. The sandbox isolates file
 ```!
 if [[ -n "${OPENCODE:-}" ]]; then
   echo "Agent: OpenCode"
-elif [[ -n "${CLAUDE_CODE:-}" ]]; then
+elif [[ -n "${CLAUDECODE:-}" ]]; then
   echo "Agent: Claude Code"
 else
   echo "Agent: Unknown"
@@ -31,11 +31,10 @@ echo ""
 
 echo "Git status:"
 git status --short --branch
-
-forge pr status
-
-forge pr next-action
 ```
+
+For active work, run the issue tracker doc's "List in-progress work"
+operation; skip it when no issue tracker was provided to you.
 
 **Change only what is necessary.** Edit the minimum code required to accomplish the task. Do not rename variables, restructure functions, reformat blocks, or add comments unless that is the explicit goal.
 
