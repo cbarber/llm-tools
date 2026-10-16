@@ -22,6 +22,10 @@ Commands:
                        Create the record (fails if one exists); FILTER must
                        set next_action or human_gate
   read                 Print the record after checking it is consistent
+  base REPORT [COMMIT] Print the review base from REPORT's first "Base: "
+                       line; with COMMIT, keep a base that resolves, else
+                       write COMMIT's id as that line, keeping the rest of
+                       REPORT
   record FILTER [JQ_ARGS...]
                        Apply a jq FILTER to the record and replace it
                        atomically; an inconsistent result is rejected, e.g.
@@ -51,7 +55,7 @@ Other fields (artifacts, agents, ...) are stored as given.
 Exit codes:
   0  success
   2  usage error or a rejected update
-  3  no record for this checkout
+  3  no record for this checkout, or (base) no base in REPORT
   4  record is inconsistent; reconcile before continuing
   5  timed out waiting for another writer's lock; a writer killed mid-write
      leaves it behind, so remove it if no writer is running
@@ -83,6 +87,37 @@ resolve_checkout() {
 
 current_branch() {
   git -C "$CHECKOUT" symbolic-ref --short -q HEAD 2>/dev/null || true
+}
+
+# A review scope's base lives in its report rather than the record, so the
+# record holds no commit range.
+report_base() {
+  # awk would read stdin for an empty name.
+  [[ -f "$1" ]] || return 0
+  awk '/^Base: / {print substr($0, 7); exit}' "$1"
+}
+
+do_base() {
+  local report="$1" base commit tmp
+  base=$(report_base "$report")
+  if [[ $# -lt 2 ]]; then
+    [[ -n "$base" ]] || die "$EXIT_MISSING" "no review base in $report"
+    echo "$base"
+    return
+  fi
+  if [[ -n "$base" ]] && git -C "$CHECKOUT" rev-parse -q --verify "$base^{commit}" >/dev/null; then
+    echo "$base"
+    return
+  fi
+  commit=$(git -C "$CHECKOUT" rev-parse -q --verify "$2^{commit}") || die "$EXIT_USAGE" "not a commit: $2"
+  mkdir -p "$(dirname "$report")"
+  tmp=$(mktemp "$(dirname "$report")/.base.XXXXXX")
+  {
+    printf 'Base: %s\n' "$commit"
+    [[ ! -f "$report" ]] || awk '!done && /^Base: / {done = 1; next} 1' "$report"
+  } >"$tmp"
+  mv -f "$tmp" "$report"
+  echo "$commit"
 }
 
 # The basename keeps the store browsable; the hash keeps same-named
@@ -209,6 +244,10 @@ main() {
   read)
     load_consistent
     printf '%s\n' "$CONTENT"
+    ;;
+  base)
+    [[ $# -ge 1 && $# -le 2 ]] || die "$EXIT_USAGE" "base needs REPORT [COMMIT]"
+    do_base "$@"
     ;;
   record)
     [[ $# -ge 1 ]] || die "$EXIT_USAGE" "record needs a jq filter"

@@ -103,6 +103,57 @@ describe("checkout resolution", () => {
   });
 });
 
+describe("review base", () => {
+  const head = async (cwd: string) => (await execFileAsync("git", ["rev-parse", "HEAD"], { cwd, env })).stdout.trim();
+
+  it("reports a report without a base as missing", async () => {
+    const cwd = await repo("base-missing");
+    expect((await run(cwd, "base", "absent.md")).code).toBe(3);
+    expect((await run(cwd, "base", "")).code).toBe(3);
+    await writeFile(join(cwd, "report.md"), "findings\n");
+    expect((await run(cwd, "base", "report.md")).code).toBe(3);
+  });
+
+  it("adds a base above an existing report's content", async () => {
+    const cwd = await repo("base-add");
+    await writeFile(join(cwd, "report.md"), "implementer report\n");
+    const base = await head(cwd);
+    expect(await run(cwd, "base", "report.md", "HEAD")).toMatchObject({ code: 0, stdout: `${base}\n` });
+    expect(readFileSync(join(cwd, "report.md"), "utf8")).toBe(`Base: ${base}\nimplementer report\n`);
+    expect(await run(cwd, "base", "report.md")).toMatchObject({ code: 0, stdout: `${base}\n` });
+  });
+
+  it("creates the report and its directory", async () => {
+    const cwd = await repo("base-create");
+    const base = await head(cwd);
+    expect((await run(cwd, "base", "reports/TASK-1.md", "HEAD")).code).toBe(0);
+    expect(readFileSync(join(cwd, "reports", "TASK-1.md"), "utf8")).toBe(`Base: ${base}\n`);
+  });
+
+  it("keeps a base that resolves", async () => {
+    const cwd = await repo("base-keep");
+    const base = await head(cwd);
+    await run(cwd, "base", "report.md", "HEAD");
+    await git(cwd, "commit", "-q", "--allow-empty", "-m", "work");
+    expect(await run(cwd, "base", "report.md", "HEAD")).toMatchObject({ code: 0, stdout: `${base}\n` });
+    expect(readFileSync(join(cwd, "report.md"), "utf8")).toBe(`Base: ${base}\n`);
+  });
+
+  it("replaces a base that does not resolve, keeping the rest", async () => {
+    const cwd = await repo("base-replace");
+    await writeFile(join(cwd, "report.md"), `Base: ${"0".repeat(40)}\nfindings\n`);
+    const base = await head(cwd);
+    expect((await run(cwd, "base", "report.md", "HEAD")).code).toBe(0);
+    expect(readFileSync(join(cwd, "report.md"), "utf8")).toBe(`Base: ${base}\nfindings\n`);
+  });
+
+  it("refuses a base that is not a commit", async () => {
+    const cwd = await repo("base-invalid");
+    expect((await run(cwd, "base", "report.md", "nope")).code).toBe(2);
+    expect((await run(cwd, "base", "report.md")).code).toBe(3);
+  });
+});
+
 describe("atomic writes", () => {
   // 90 contended writes take longer than bun's 5 s default on CI runners.
   it("never exposes a partial record and loses no concurrent update", async () => {
