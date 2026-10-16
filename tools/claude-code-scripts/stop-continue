@@ -49,6 +49,10 @@ if [[ -z "$coordinator" ]]; then
 fi
 [[ "$coordinator" == "$(jq -r '.session_id // empty' <<<"$input")" ]] || allow_stop
 
+# A current handoff means the coordinator handed off and is waiting for
+# context renewal; any later record write makes it stale and nudging resumes.
+[[ "$(work-record --cwd "$cwd" handoff 2>/dev/null)" != current ]] || allow_stop
+
 record_path=$(work-record --cwd "$cwd" path)
 
 # Progress is any change to the record; a stop that was not itself caused by
