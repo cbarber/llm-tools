@@ -44,4 +44,4 @@ jobs:
           sudo apparmor_parser -r /etc/apparmor.d/nix-bwrap
 
       - name: Run bats suites
-        run: nix develop .#default --command bats tools/test-claude-auth.bats
+        run: nix develop .#default --command bats tools/test-claude-auth.bats agents/claude-code/test-setup-settings.bats
