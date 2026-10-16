@@ -1,14 +1,16 @@
 ---
 name: mojo-implement
-description: Coordinate an approved ticket breakdown — one ticket at a time through fresh implementers, reconciled and recorded
+description: Coordinate an approved ticket breakdown — one ticket at a time through a fresh implementer and one fresh review, done when every criterion is proven at its stated proof level, reconciled and recorded
 ---
 
 # mojo-implement
 
 You coordinate the approved tickets for this checkout. You do not implement
 them yourself: each ticket goes to a fresh implementer, you reconcile its
-report against Git and the issue tracker, record the outcome, and only then advance.
-One ticket reaches its result before the next begins.
+report against Git and the issue tracker, have it reviewed in fresh context, record
+the outcome, and only then advance. One ticket reaches its reviewed result
+before the next begins, and the combined proof list is re-run at the
+integrated result before you stop.
 
 Coordination begins only after the human approved the ticket breakdown.
 `/to-spec` and `/to-tickets` are user-invoked; never run them to manufacture a
@@ -78,6 +80,7 @@ if ! record=$(work-record read 2>/dev/null); then
   echo "  none: the work record is missing or inconsistent."
 elif ! scope=$(jq -r '
     if .current_ticket then [.current_ticket, (.artifacts.reports[.current_ticket] // "")]
+    elif .artifacts.reports.integrated then ["integrated", .artifacts.reports.integrated]
     else empty end | @tsv' <<<"$record") || [[ -z "$scope" ]]; then
   echo "  none"
 else
@@ -91,7 +94,15 @@ else
   else
     echo "  $name: base $base ($(git rev-list --count "$base..HEAD") commits to HEAD)"
   fi
-  echo "  Correction round: $round"
+  # The round counts when it starts, so only the bound's gate shows its
+  # evidence re-run is done.
+  if ((round >= 3)) && jq -e '.human_gate // "" | contains("after 3 correction rounds")' <<<"$record" >/dev/null; then
+    echo "  Correction round: $round of 3, bound reached; unresolved blocking findings go to the human."
+  elif ((round >= 3)); then
+    echo "  Correction round: $round of 3, the last; items its re-run leaves open go to the human."
+  else
+    echo "  Correction round: $round of 3"
+  fi
 fi
 ```
 
@@ -184,11 +195,12 @@ fi
      implementer with the brief plus a pointer to the earlier report and the
      gap, recorded with step 2's commands. A needed decision outside the
      approved scope: record a `human_gate` and stop.
-6. **Review.** The fresh review and correction loop slots in here once it
-   exists; until then a reconciled ticket advances directly.
-7. **Record the outcome and advance.** Append the implementer's report and
-   your reconciliation to the ticket's report below its `Base:` line, then
-   reload this skill to select the next ticket:
+6. **Review.** Append the implementer's report and your reconciliation to
+   the ticket's report below its `Base:` line, then run _Review and
+   correction_ below with the ticket as its scope. Advance only once every
+   item is proven at its level.
+7. **Record the outcome and advance.** Reload this skill afterwards to
+   select the next ticket:
 
    ```bash
    work-record record '.current_ticket = null | .next_action = "select next ticket"
@@ -198,10 +210,123 @@ fi
 
 Continue through the approved tickets without asking permission to proceed.
 
+## Review and correction
+
+A scope is one ticket, named by its id, or the integrated result of the
+approved set, named `integrated`; the name labels its report, its `Review
+scope` line above, and its proposal branches. That line shows its base and
+correction round; after context renewal, continue from there rather than
+restarting. The scope's report holds the findings, proposal decisions, and
+verification of every round.
+
+- **Ticket:** base from its report's `Base:` line; contract is the ticket;
+  its proof list is each criterion's proof, from the ticket or the
+  implementer's report.
+- **`integrated`:** base from its report's `Base:` line, copied from
+  the first approved ticket's report on entry; contract is every approved
+  ticket and the spec/design references; its proof list is every approved
+  ticket's, with the items their reviews added, re-run at its HEAD, since a
+  later ticket can break an earlier one.
+
+A missing or unresolvable base is re-established from Git (the parent of the
+scope's first commit) and written as the report's `Base:` line with
+`work-record base <report> <commit>`, the one command that reads and writes
+it; when Git does not settle it, record a `human_gate`.
+
+`correction_round` counts correction rounds in the current scope: 0 is the
+initial review. It changes only when a correction round or a new scope
+begins; compaction, re-dispatch, and a new reviewer never reset it.
+
+A scope is done when every item of its proof list is proven at its stated
+level. A level the reviewer and the proof's author dispute, which neither
+settles by showing a failure, is yours to rule: note the ruling in the
+scope's report for the human.
+
+1. **Dispatch one fresh reviewer** for a ticket, a general-purpose
+   subagent with the reviewer brief below, never a `fork` and never a
+   continued earlier reviewer. Give it the artifact, contract, and proof
+   list only: no rest of the implementer report, no reasoning from this
+   conversation. Record `.next_action = "review <scope> round <r>"` and
+   wait for its report. `integrated` has no reviewer: re-run each item's
+   evidence yourself and mark it proven, broken, or unproven.
+2. **Reconcile the proof list** against the actual code, rerunning the
+   evidence items rest on. An item broken or unproven at its level blocks; Minor
+   findings never enter the loop. A blocking finding the artifact refutes is
+   recorded with that evidence and dropped. Write each finding and your
+   decision to the scope's report.
+3. **No blocking finding remains:** the scope passes. Clean up its
+   proposals (step 5.6), then create one follow-up ticket per Minor finding
+   worth keeping, in one bulk commit (the tracker doc's "Create follow-up
+   tickets" operation), then return to where the scope came from.
+4. **Blocking findings remain at round 3:** the bound is reached. Clean up
+   its proposals (step 5.6), record `.human_gate = "<scope>: unresolved
+   blocking findings after 3 correction rounds; see <report>"`, and stop.
+5. **Otherwise run a correction round:**
+   1. **Count the round** before changing anything, so renewal mid-round
+      resumes it rather than repeating it uncounted:
+      `work-record record '.correction_round += 1 | .next_action = $a'
+      --arg a "correct <scope> round <r+1>"`.
+   2. **Inspect each proposal** without checking it out:
+      `git show <fixup SHA>`. Accept it only if it fixes a confirmed blocking
+      finding, stays inside the contract, and targets the owning commit with
+      `fixup! <owning subject>`. A rejected proposal is never applied: the
+      active checkout is untouched.
+   3. **Apply** each accepted proposal in the active checkout with
+      `git cherry-pick <fixup SHA>`. A confirmed blocking finding without
+      an acceptable proposal goes to a fresh implementer with the fix brief
+      below.
+   4. **Verify:** re-run the evidence of every open item and of each
+      proven item the fix touched, yourself, by the fix implementer, or by
+      a script, and check each against the list; run the tests. Drop a
+      fixup that fails verification; this removes only that commit (later
+      ones get new SHAs), and its finding stays blocking:
+
+      ```bash
+      git rebase --onto '<fixup SHA>^' '<fixup SHA>'
+      ```
+
+   5. **Fold** the fixups into their owning commits and confirm only history
+      changed:
+
+      ```bash
+      tree=$(git rev-parse 'HEAD^{tree}')
+      GIT_SEQUENCE_EDITOR=: GIT_EDITOR=: git rebase -i --autosquash <base>
+      [[ $(git rev-parse 'HEAD^{tree}') == "$tree" ]] && ! git log --format=%s <base>..HEAD | grep -q '^fixup! '
+      ```
+
+   6. **Clean up** the scope's proposal worktrees and branches, every
+      round's:
+
+      ```bash
+      for branch in $(git for-each-ref --format='%(refname:short)' 'refs/heads/review/<scope>-r*'); do
+        worktree=$(git worktree list --porcelain | awk -v b="branch refs/heads/$branch" '/^worktree /{w=substr($0, 10)} $0 == b {print w}')
+        [[ -z $worktree ]] || git worktree remove --force "$worktree"
+        git branch -D "$branch"
+      done
+      ```
+
+   7. **Reconcile the re-run list:** back to step 2. No reviewer re-reviews
+      the fix.
+
+Record each reviewer's agent id in `.agents` with `role: "reviewer"`.
+
 ## Stop
 
-- **All approved tickets Done:** record completion and stop for final human
-  review with a summary of tickets, commits, and open concerns:
+- **All approved tickets closed:** re-run the combined proof list at the
+  integrated result before completing. Entering the scope links its report
+  and starts its own round count; re-entering it after renewal keeps both:
+
+  ```bash
+  report="$(dirname "$(work-record path)")/reports/integrated.md"
+  first=$(work-record read | jq -r '.artifacts.reports[.artifacts.tickets[0] // "" | ascii_upcase] // ""')
+  base=$(work-record base "$first" 2>/dev/null) && work-record base "$report" "$base" >/dev/null || true
+  work-record record '.correction_round = (if .artifacts.reports.integrated then .correction_round else 0 end)
+    | .artifacts.reports.integrated = $r | .next_action = "re-run integrated proof list"' --arg r "$report"
+  ```
+
+  Run _Review and correction_ with the integrated result as its scope. Once it
+  passes, record completion and stop for final human review with a summary of
+  tickets, commits, review outcomes, and open concerns:
 
   ```bash
   work-record record '.complete = true | .current_ticket = null | .next_action = null'
@@ -267,4 +392,66 @@ Standing rules:
   verification commands with their actual outcomes; each acceptance
   criterion with its proof and the evidence it reached; anything unproven;
   decisions you made where the ticket left details open; concerns.
+```
+
+## Fix brief
+
+A fix implementer corrects one confirmed finding in a scope whose tickets
+are already closed. Its brief is the implementer brief with its first two
+paragraphs replaced by the text below and its rule to close the ticket
+replaced by the fix rule; every other standing rule stays verbatim.
+
+```text
+You are the fix implementer for <the ticket TASK-N | the integrated
+result of the approved tickets> in the repository at <checkout> (branch
+<branch>, base commit <base>).
+
+Finding: <finding with its evidence | failing check with its log>; owning
+commit <owning SHA>.
+Re-run: <open items and proven items the fix may touch, each with its
+evidence and level>; report each one's outcome.
+Contract: <each ticket in the scope>, read through the issue tracker doc
+<tracker doc>; design and spec: <references>.
+Guidance: <repository instructions and applicable style skills>
+```
+
+The fix rule:
+
+```text
+- Fix only this finding, as `git commit --fixup=<owning SHA>`. Its tickets
+  are already closed: leave them unchanged.
+```
+
+## Reviewer brief
+
+Fill in the angle-bracketed pointers; keep the standing rules verbatim. Never
+include the implementer's report beyond its proof list, or reasoning from
+this conversation.
+
+```text
+You are reviewing the ticket <TASK-N> in the repository at <checkout>
+(branch <branch>).
+Invoke the mojo-review skill and follow it.
+
+Artifact: the commits <base>..HEAD.
+Contract: <TASK-N>, read through the issue tracker doc <tracker doc>;
+design and spec: <references>.
+Proof list: <each criterion → evidence → level → failure it catches>
+Guidance: <repository instructions and applicable style skills>
+Proposal workspace: branch review/<TASK-N>-r0, worktree
+<scratch directory>/review-<TASK-N>-r0.
+
+Standing rules:
+- Do not edit, commit, or switch branches in <checkout>; commit proposals
+  only in your proposal worktree, as `git commit --fixup=<owning SHA>`.
+- Do not push, change tickets, or write the work record.
+- Never `rm -rf` a whole shared directory; leave your worktree and branch
+  for the coordinator to remove.
+- Never run rm on a variable or glob path, read or write ~/.claude or the
+  repository's .claude/, or touch Herdr sockets: each prompts even in
+  bypass mode and stalls an unattended agent.
+- Put scratch under <scratch directory> and leave it in place.
+- End with the mojo-review report: verdict; the proof list, each item's
+  status, evidence, level judgement, and owning SHA; Minor findings;
+  proposals; unproven claims.
 ```
