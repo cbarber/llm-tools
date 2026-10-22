@@ -30,6 +30,17 @@ if [[ -n "$session" && -f "$renewal" ]] &&
   entry="Herdr submits /mojo-resume as the next prompt: that is the resume entry, so do not invoke mojo-resume a second time. If the next prompt is anything else, invoke the mojo-resume skill before acting on it"
 fi
 
+# Marks the handoff the coordinator was renewed from, so its Stop hook
+# continues the work even if the resume entry never consumes the handoff.
+record=$(work-record --cwd "$cwd" read 2>/dev/null) || record='{}'
+if [[ -n "$session" && "$(jq -r '.coordinator.session_id // empty' <<<"$record")" == "$session" &&
+  "$(work-record --cwd "$cwd" handoff 2>/dev/null)" == current ]]; then
+  renewed="$(dirname "$renewal")/renewed"
+  tmp=$(mktemp "$renewed.XXXXXX")
+  jq -r '.artifacts.handoff.record' <<<"$record" >"$tmp"
+  mv -f "$tmp" "$renewed"
+fi
+
 status=0
 outcome=$(work-record --cwd "$cwd" check 2>/dev/null) || status=$?
 case "$status" in
