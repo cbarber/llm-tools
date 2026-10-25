@@ -61,7 +61,9 @@ ground problem and codebase
   → Pocock vertical tickets and blocking relationships
   → human approval of ticket breakdown
   → sequential implementation / verification / review / correction
-  → final integrated review / correction
+  → integrated proof list re-run / correction
+  → draft pull request (starts forge agent reviews)
+  → answer forge agent reviews / correction
   → final human review
 ```
 

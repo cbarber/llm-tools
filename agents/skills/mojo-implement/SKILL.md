@@ -324,13 +324,76 @@ Record each reviewer's agent id in `.agents` with `role: "reviewer"`.
     | .artifacts.reports.integrated = $r | .next_action = "re-run integrated proof list"' --arg r "$report"
   ```
 
-  Run _Review and correction_ with the integrated result as its scope. Once it
-  passes, record completion and stop for final human review with a summary of
-  tickets, commits, review outcomes, and open concerns:
+  Run _Review and correction_ with the integrated result as its scope. Once
+  every item is proven, publish the branch for final human review as a
+  draft pull request, which also starts the forge's agent reviews:
 
-  ```bash
-  work-record record '.complete = true | .current_ticket = null | .next_action = null'
-  ```
+  1. **Fold before publishing:** fold accepted fixups into their owning
+     commits from the integrated base; no `fixup!` or `amend!` commit may
+     remain and the tree must not change. Record
+     `.next_action = "publish"` first, so renewal resumes publishing rather
+     than repeating the review:
+
+     ```bash
+     tree=$(git rev-parse 'HEAD^{tree}')
+     GIT_SEQUENCE_EDITOR=: GIT_EDITOR=: git rebase -i --autosquash <base>
+     [[ $(git rev-parse 'HEAD^{tree}') == "$tree" ]] && ! git log --format=%s <base>..HEAD | grep -Eq '^(fixup|amend)! '
+     ```
+
+  2. **Gate:** run the repository's quality gates (the relevant tests) on
+     the folded result. A failure is corrected as in step 4.
+  3. **Push and open or update the PR.** The fold rewrote history, so push
+     with lease; an open PR for the branch takes the push. Inside the sandbox
+     `gh` needs a writable cache. The body presents the combined proof list,
+     each item as criterion → evidence → level → failure guarded, then
+     each level ruling and open concern; record the PR:
+
+     ```bash
+     export XDG_CACHE_HOME=$(mktemp -d)
+     git push --force-with-lease -u origin "$(git branch --show-current)"
+     forge pr view >/dev/null 2>&1 || forge pr create --draft --title "<summary>" --body "<summary body>"
+     work-record record '.artifacts.pull_request = $u' --arg u "<PR URL>"
+     ```
+
+  4. **Wait for CI** with `forge pr ci`; read a failure with
+     `forge pr logs`. A failure the branch caused is corrected before the
+     stop: a fresh implementer with the fix brief (the failure as its
+     finding) commits `git commit --fixup=<owning SHA>`; verify it and
+     re-run the evidence as a correction round of the `integrated` scope
+     (_Review and correction_ step 5, its bound applies), then back to
+     step 1. A failure the branch did not cause, or one needing a human
+     decision, is a `human_gate` naming the check; stop.
+  5. **Answer the agent reviews** once CI passes. Wait up to 15 minutes
+     for the requested reviewers to post, then read every review and
+     comment. One run waits at most 4 minutes, within a tool call's
+     timeout; rerun it while a reviewer is still requested:
+
+     ```bash
+     work-record record '.next_action = "answer agent reviews"'
+     pr=$(work-record read | jq -r '.artifacts.pull_request | sub(".*/"; "")')
+     timeout 240 bash -c 'until forge pr view "$0" --json reviewRequests | jq -e "(.reviewRequests // []) == []" >/dev/null; do sleep 30; done' "$pr" \
+       || forge pr view "$pr" --json reviewRequests
+     forge pr reviews
+     forge pr comments
+     ```
+
+     Reconcile each finding against the code and evidence as a reviewer's
+     (_Review and correction_ step 2); an accepted one is corrected as in
+     step 4. Answer each finding that has no reply yet: a rejected one with
+     the reason, an accepted one after its fix is pushed, naming the
+     commit. Answer an inline comment with
+     `forge pr review-reply <comment-id> "<answer>"`, a review or general
+     comment with `forge pr comment "<answer>"`. A finding needing a human
+     decision is a `human_gate`; stop. Name a reviewer still requested
+     after the wait in the stop summary.
+  6. **Record completion** once the agent reviews are answered:
+
+     ```bash
+     work-record record '.complete = true | .current_ticket = null | .next_action = null'
+     ```
+
+  Stop for final human review with the PR link and the same summary. A push
+  or PR failure is a `human_gate`, not a retry.
 
 - **Remaining tickets blocked or missing:** record a `human_gate` naming them
   and stop.

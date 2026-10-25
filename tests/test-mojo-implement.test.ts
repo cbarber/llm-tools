@@ -77,7 +77,7 @@ async function documented(cwd: string, label: string, ticket = "") {
   const at = skill.indexOf(`**${label}**`);
   const block = at < 0 ? null : skill.slice(at).match(/```bash\n([\s\S]*?)```/);
   if (!block) throw new Error(`no commands after "${label}" in SKILL.md`);
-  await sh(cwd, "bash", "-euo", "pipefail", "-c", block[1].replaceAll("TASK-N", ticket));
+  return sh(cwd, "bash", "-euo", "pipefail", "-c", block[1].replaceAll("TASK-N", ticket));
 }
 
 async function dispatch(cwd: string, ticket: string) {
@@ -377,10 +377,10 @@ describe("proposal cleanup", () => {
 
 describe("fold", () => {
   // Runs the documented fold from base; resolves to whether its check passed.
-  async function fold(cwd: string, base: string): Promise<boolean> {
+  async function fold(cwd: string, base: string, label = "Fold**"): Promise<boolean> {
     const skill = await readFile(join(root, "agents", "skills", "mojo-implement", "SKILL.md"), "utf8");
-    const block = skill.slice(skill.indexOf("**Fold**")).match(/```bash\n([\s\S]*?)```/);
-    if (!block) throw new Error('no commands after "Fold" in SKILL.md');
+    const block = skill.slice(skill.indexOf(`**${label}`)).match(/```bash\n([\s\S]*?)```/);
+    if (!block) throw new Error(`no commands after "${label}" in SKILL.md`);
     try {
       await sh(cwd, "bash", "-euo", "pipefail", "-c", block[1].replaceAll("<base>", base));
       return true;
@@ -453,5 +453,95 @@ describe("fold", () => {
     await commit(path, "a", "2\n", `--fixup=${owner}`);
 
     expect(await fold(path, base)).toBe(false);
+  });
+
+  it("folds fixups before publishing", async () => {
+    const path = await repo("publish-fold", false);
+    const base = await head(path);
+    const owner = await commit(path, "a", "1\n");
+    await commit(path, "b", "1\n");
+    await commit(path, "a", "2\n", `--fixup=${owner}`);
+    const tree = await head(path, "HEAD^{tree}");
+
+    expect(await fold(path, base, "Fold before publishing:**")).toBe(true);
+    expect(await subjects(path, base)).toEqual(["add b", "add a"]);
+    expect(await head(path, "HEAD^{tree}")).toBe(tree);
+  });
+
+  it("refuses to publish with an amend! left unfolded", async () => {
+    const path = await repo("publish-amend", false);
+    const owner = await commit(path, "a", "1\n");
+    await commit(path, "a", "2\n", "-m", "amend! add a");
+
+    expect(await fold(path, owner, "Fold before publishing:**")).toBe(false);
+  });
+});
+
+describe("agent reviews", () => {
+  let fake: string;
+  let saved: NodeJS.ProcessEnv;
+
+  // Fake forge: `pr view NUMBER` lists Copilot as requested until call $POSTED_AT;
+  // like forge, it takes a leading option for the number and fails.
+  beforeAll(async () => {
+    fake = join(dir, "fake-forge");
+    await mkdir(fake);
+    const real = async (cmd: string) => (await sh(dir, "bash", "-c", `command -v ${cmd}`)).trim();
+    await writeFile(
+      join(fake, "forge"),
+      `#!/usr/bin/env bash
+echo "forge $*" >>"$FAKE/calls"
+case "$1 $2" in
+  "pr view")
+    [[ $3 =~ ^[0-9]+$ ]] || { echo "Unknown option: $4" >&2; exit 1; }
+    n=$(( $(cat "$FAKE/views" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$FAKE/views"
+    if (( n < POSTED_AT )); then echo '{"reviewRequests":[{"login":"Copilot"}]}'; else echo '{"reviewRequests":[]}'; fi ;;
+  "pr reviews") echo "Review #1 by copilot (COMMENTED)" ;;
+  "pr comments") echo "[2] a.sh:1-1 @copilot" ;;
+esac
+`,
+      { mode: 0o755 },
+    );
+    // Shrink the documented waits so a never-posting reviewer times out quickly.
+    await writeFile(join(fake, "sleep"), `#!/usr/bin/env bash\nexec ${await real("sleep")} 0.05\n`, { mode: 0o755 });
+    await writeFile(join(fake, "timeout"), `#!/usr/bin/env bash\nexec ${await real("timeout")} 1 "\${@:2}"\n`, { mode: 0o755 });
+    saved = env;
+  });
+
+  afterAll(() => {
+    env = saved;
+  });
+
+  async function answer(name: string, postedAt: number) {
+    const path = await repo(name, false);
+    const state = join(dir, `${name}-fake`);
+    await mkdir(state);
+    env = { ...saved, PATH: `${fake}:${saved.PATH}`, FAKE: state, POSTED_AT: String(postedAt) };
+    await sh(path, "work-record", "init", '.next_action = "publish" | .artifacts.pull_request = "https://github.com/o/r/pull/7"');
+    const stdout = await documented(path, "Answer the agent reviews");
+    const calls = await readFile(join(state, "calls"), "utf8");
+    const out = JSON.parse(await sh(path, "work-record", "read"));
+    env = saved;
+    return { calls: calls.trim().split("\n"), record: out, stdout };
+  }
+
+  it("waits for requested reviewers to post, then reads every review and comment", async () => {
+    const { calls, record, stdout } = await answer("reviews-posted", 3);
+    expect(calls).toEqual([
+      "forge pr view 7 --json reviewRequests",
+      "forge pr view 7 --json reviewRequests",
+      "forge pr view 7 --json reviewRequests",
+      "forge pr reviews",
+      "forge pr comments",
+    ]);
+    expect(record.next_action).toBe("answer agent reviews");
+    expect(stdout).toContain("Review #1 by copilot");
+    expect(stdout).not.toContain("Copilot");
+  });
+
+  it("reads what has posted when a reviewer never does", async () => {
+    const { calls, stdout } = await answer("reviews-pending", Number.MAX_SAFE_INTEGER);
+    expect(stdout).toContain('"login":"Copilot"');
+    expect(calls.slice(-3)).toEqual(["forge pr view 7 --json reviewRequests", "forge pr reviews", "forge pr comments"]);
   });
 });
