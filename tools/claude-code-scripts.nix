@@ -33,6 +33,7 @@ stdenv.mkDerivation {
     cp ${./claude-code-scripts}/notify $out/bin/
     cp ${./claude-code-scripts}/context-status $out/bin/
     cp ${./claude-code-scripts}/compact-resume $out/bin/
+    cp ${./claude-code-scripts}/session-model $out/bin/
     cp ${./claude-code-scripts}/common-helpers.sh $out/bin/
     cp ${./claude-code-scripts}/git-to-bare-worktree $out/bin/
 
@@ -40,7 +41,7 @@ stdenv.mkDerivation {
     chmod +x $out/bin/*
 
     # Wrap scripts with runtime dependencies
-    for script in notify; do
+    for script in notify session-model; do
       wrapProgram $out/bin/$script \
         --prefix PATH : ${
           lib.makeBinPath [
@@ -85,7 +86,7 @@ stdenv.mkDerivation {
   '';
 
   meta = with lib; {
-    description = "Claude Code hooks (notify, compaction resume), the context status line, and git-to-bare-worktree";
+    description = "Claude Code hooks (notify, compaction resume, session model), the context status line, and git-to-bare-worktree";
     license = licenses.mit;
     platforms = platforms.unix;
   };

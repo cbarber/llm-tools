@@ -90,6 +90,11 @@ _add_git_cfg() { _git_cfg_keys+=("$1"); _git_cfg_values+=("$2"); }
 _add_git_cfg "url.https://github.com/.insteadOf" "git@github.com:"
 _add_git_cfg "credential.https://github.com.helper" "!git-credential-nixsmith"
 
+# Every commit carries the agent's trailer whatever the agent was told. The
+# hooks live beside this script, in the Nix store, which the agent cannot write.
+SANDBOX_GIT_HOOKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/git-hooks"
+_add_git_cfg "core.hooksPath" "$SANDBOX_GIT_HOOKS_DIR"
+
 # Allowlisted identity/preference passthrough from the user's real gitconfig.
 # Deliberately narrow — the rest of the user's config is never read into the
 # sandbox; it can carry directives (an https->ssh url.insteadOf, diff.external,
@@ -113,6 +118,7 @@ unset _git_cfg_keys _git_cfg_values _i
 # shellcheck disable=SC2066
 for ro_path in \
   "$HOME/.agents" \
+  "$HOME/.local/share/direnv" \
   "$HOME/.config/nixsmith/iron-proxy"; do
   [[ -e "$ro_path" ]] && SANDBOX_MOUNTS_RO+=("$ro_path")
 done
@@ -141,7 +147,6 @@ for rw_path in \
   "$HOME/.gradle" \
   "$HOME/.hex" \
   "$HOME/.local/share/claude" \
-  "$HOME/.local/share/direnv" \
   "$HOME/.local/share/opencode" \
   "$HOME/.local/share/opentui" \
   "$HOME/.local/share/pnpm" \
@@ -265,10 +270,6 @@ fi
 export NIXSMITH_SECRETS_ENV NIXSMITH_DERIVED_ENV NIXSMITH_GITEA_HOST
 export NIXSMITH_OPENCODE_OAUTH_PROVIDERS NIXSMITH_CLAUDE_OAUTH
 unset -f set_scoped_secrets
-
-if [[ "${AGENT_SANDBOX_BIND_HOME:-false}" == "true" ]]; then
-  SANDBOX_MOUNTS_RW+=("$HOME")
-fi
 
 # Serialize mount lists into env vars so forge doctor can display them inside
 # the sandbox. Colon-separated, matching the SANDBOX_EXTRA_RO/RW convention.

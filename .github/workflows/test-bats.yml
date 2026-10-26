@@ -28,7 +28,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@v21
+        uses: cachix/install-nix-action@v31
 
       - name: Configure AppArmor for bubblewrap
         run: |
@@ -49,4 +49,4 @@ jobs:
         run: nix build --no-link .#claude-code
 
       - name: Run bats suites
-        run: nix develop .#default --command bats tools/test-claude-auth.bats agents/claude-code/test-setup-settings.bats tools/claude-code-scripts/test-compact-resume.bats agents/claude-code/test-setup-shell.bats tools/claude-code-scripts/test-context-status.bats
+        run: nix develop .#default --command bats tools/test-claude-auth.bats agents/claude-code/test-setup-settings.bats tools/claude-code-scripts/test-compact-resume.bats agents/claude-code/test-setup-shell.bats tools/claude-code-scripts/test-context-status.bats tools/test-git-hooks.bats tools/claude-code-scripts/test-session-model.bats agents/opencode/test-setup-shell.bats
