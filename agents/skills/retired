@@ -1,0 +1,6 @@
+# Skills this repo installed and no longer has, one name per line. Shell
+# entry removes a listed skill it installed; an unlisted one stays, since
+# checkouts of other branches may still use it.
+mojo-create-pull-request
+mojo-update-pull-request
+mojo-review-response
