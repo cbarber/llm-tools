@@ -49,4 +49,4 @@ jobs:
         run: nix build --no-link .#claude-code
 
       - name: Run bats suites
-        run: nix develop .#default --command bats tools/test-claude-auth.bats agents/claude-code/test-setup-settings.bats tools/claude-code-scripts/test-stop-continue.bats tools/claude-code-scripts/test-compact-resume.bats agents/claude-code/test-setup-shell.bats tools/claude-code-scripts/test-herdr-renew.bats tools/claude-code-scripts/test-context-status.bats tools/test-git-hooks.bats tools/claude-code-scripts/test-session-model.bats tools/test-skill-install.bats agents/opencode/test-setup-shell.bats
+        run: nix develop .#default --command bats tools/test-claude-auth.bats agents/claude-code/test-setup-settings.bats tools/claude-code-scripts/test-stop-continue.bats tools/claude-code-scripts/test-compact-resume.bats agents/claude-code/test-setup-shell.bats tools/claude-code-scripts/test-herdr-renew.bats tools/claude-code-scripts/test-context-status.bats tools/test-git-hooks.bats tools/claude-code-scripts/test-session-model.bats tools/test-skill-install.bats agents/opencode/test-setup-shell.bats tools/test-agent-api-tokens.bats
