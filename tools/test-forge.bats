@@ -102,3 +102,22 @@ forge() {
   [ "$status" -eq 0 ]
   run ! grep -q '^gh run watch 2' "$FAKE_DIR/calls"
 }
+
+@test "pr logs shows failed-job logs of each failed run" {
+  printf '%s\n' '1 pre-commit success 1' '2 linux failure 1' '3 macos timed_out 1' >"$FAKE_DIR/runs"
+
+  forge pr logs 7
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"failed log of linux"*"failed log of macos"* ]]
+  run ! grep -q '^gh run view 1' "$FAKE_DIR/calls"
+}
+
+@test "pr logs lists run states when none failed" {
+  printf '%s\n' '1 pre-commit success 1' >"$FAKE_DIR/runs"
+
+  forge pr logs 7
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No failed CI run"*"pre-commit: success https://ci/1"* ]]
+}

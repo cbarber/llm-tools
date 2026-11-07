@@ -391,7 +391,9 @@ Commands:
                                Wait for every CI run on HEAD's commit; fail if any
                                fails. --timeout bounds the wait for runs to appear
                                (default 300)
-  pr logs [NUMBER]
+  pr logs [NUMBER] [--workflow NAME]
+                               Failed-job logs of the failed CI runs on HEAD's
+                               commit; lists run states when none failed
   pr comment [NUMBER] TEXT
   pr comments [NUMBER] [--json]
   pr list [--state STATE]
@@ -864,14 +866,26 @@ pr_logs() {
 
     case "$FORGE_TYPE" in
         github)
-            local branch
-            branch=$(gh pr view "$number" --json headRefName --jq '.headRefName')
+            local sha
+            sha=$(git rev-parse HEAD)
             local workflow_flag=()
             [[ -n "$workflow" ]] && workflow_flag=(--workflow "$workflow")
-            local run_id
-            run_id=$(gh run list --branch "$branch" "${workflow_flag[@]}" --limit 1 --json databaseId --jq '.[0].databaseId')
-            [[ -z "$run_id" ]] && { echo "No CI run found for PR #${number}" >&2; exit 1; }
-            gh run view "$run_id" --log
+            local list_cmd=(gh run list --commit "$sha" "${workflow_flag[@]}" --limit 100)
+            local failed id
+            failed=$("${list_cmd[@]}" --json databaseId,conclusion \
+                --jq '.[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure") | .databaseId')
+            if [[ -z "$failed" ]]; then
+                local states
+                states=$("${list_cmd[@]}" --json workflowName,status,conclusion,url \
+                    --jq '.[] | "\(.workflowName): \(if .status == "completed" then .conclusion else .status end) \(.url)"')
+                [[ -z "$states" ]] && { echo "No CI run found for sha ${sha} on PR #${number}" >&2; exit 1; }
+                echo "No failed CI run for sha ${sha:0:7} on PR #${number}:" >&2
+                echo "$states" >&2
+                return 0
+            fi
+            for id in $failed; do
+                gh run view "$id" --log-failed
+            done
             ;;
         *)
             echo "Error: pr logs not implemented for $FORGE_TYPE" >&2; exit 1 ;;
