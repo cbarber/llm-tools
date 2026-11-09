@@ -31,6 +31,19 @@ echo ""
 
 echo "Git status:"
 git status --short --branch
+
+# Only the coordinator writes the record; this shows it and skips checkouts
+# without one.
+if command -v work-record >/dev/null && record=$(work-record read 2>&1); then
+  echo ""
+  echo "Work record ($(work-record path)):"
+  jq -r '"  current_ticket: \(.current_ticket)", "  next_action: \(.next_action)",
+    "  human_gate: \(.human_gate)", "  correction_round: \(.correction_round)",
+    "  complete: \(.complete)"' <<<"$record" || true
+elif [[ "${record:-}" == *inconsistent* ]]; then
+  echo ""
+  echo "$record"
+fi
 ```
 
 For active work, run the issue tracker doc's "List in-progress work"
