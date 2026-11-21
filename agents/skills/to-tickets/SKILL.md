@@ -77,3 +77,7 @@ Do NOT close or modify any parent issue.
 When the tracker keeps tickets in the repository, commit the new tickets together in one commit, as the tracker doc says.
 
 In the description and criteria, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
+
+### 6. Hand the approved tickets to the coordinator
+
+Invoke the `mojo-implement` skill, giving it the published ticket IDs in the approved order and the spec and approved design paths. The coordinator records them as the approved ticket set and runs them; do not write its work record or start implementing yourself.
