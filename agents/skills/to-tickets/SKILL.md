@@ -44,7 +44,7 @@ Give each ticket its **blocking edges**: the other tickets that must complete be
 
 ### 4. Quiz the user
 
-Present the proposed breakdown as a numbered list. For each ticket, show:
+Present the proposed breakdown as a numbered list in the order the tickets will run, blockers first. For each ticket, show:
 
 - **Title**: short descriptive name
 - **Blocked by**: which other tickets (if any) must complete first
@@ -70,7 +70,7 @@ Publish the approved tickets with the tracker doc's operations, one issue per ti
 - **References**: the spec and the approved design, so the ticket points to them instead of restating them.
 - **Parent**: if the source was an existing issue, make each ticket its sub-issue (tracker doc's operation).
 
-Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
+Tickets run **sequentially** in the approved order, not as a concurrent frontier: one ticket reaches its reviewed result before the next begins, and the next is the first in that order whose blockers are all done.
 
 Do NOT close or modify any parent issue.
 
