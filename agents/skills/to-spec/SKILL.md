@@ -1,6 +1,6 @@
 ---
 name: to-spec
-description: "Turn the current conversation into a spec and publish it to the project issue tracker: no interview, just synthesis of what you've already discussed."
+description: "Turn the approved design and the current conversation into a spec written beside the design: no interview, just synthesis of what you've already discussed."
 disable-model-invocation: true
 ---
 
@@ -11,15 +11,13 @@ skill for this repository's workflow.
 
 This skill takes the approved design, the current conversation context, and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know. The spec references the approved design instead of reproducing it.
 
-The issue tracker and triage label vocabulary should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
-
 ## Process
 
 1. Find the approved design: the product, system, and program design the human approved. If none was approved, ask the user where it is; do not decide the design yourself. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
 
 2. Take the testing seams from the approved design, where the design discussion agreed them, and record them in the spec. Do not ask the user to confirm seams or decisions the design already settled. Ask only for a decision the spec needs that the design leaves missing. For a missing seam, propose one: existing seams are preferred to new ones, the highest seam possible, and the fewer seams across the codebase the better - the ideal number is one.
 
-3. Write the spec using the template below, then publish it to the project issue tracker. Apply the `ready-for-agent` triage label - no need for additional triage.
+3. Write the spec using the template below as a Markdown file beside the approved design, and give the user its path. `/to-tickets` and the coordinator's work record reference the spec by that path.
 
 <spec-template>
 
