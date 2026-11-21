@@ -1,6 +1,6 @@
 ---
 name: mojo-design
-description: Run the design phase for design-bearing work, settling product, system, and program design in question-frontier rounds, each stage approved by the human and recorded in a design document.
+description: Run the design phase for design-bearing work, settling product, system, and program design in question-frontier rounds, each stage approved by the human and recorded in a design document that /to-spec builds on.
 disable-model-invocation: true
 ---
 
@@ -61,3 +61,7 @@ When a stage's frontier is empty, present its section of the design document and
 On approval, write the approval at the top of the section: `Approved by <user> on <date>.`, with any conditions attached. Commit the design document with the recorded approval.
 
 A later change to an approved section, from new facts or the user's request, reopens that section and any later section that rests on the changed decision: replace each one's approval line with `Reopened on <date>: <reason>.` before changing it. Present the changed decision and its consequences, review the whole section when its relationships change, and obtain approval again before writing a new approval line. Unaffected approvals remain valid.
+
+## Hand off to the spec
+
+When the program design is approved, give the user the design document's path and stop. The user invokes `/to-spec` next; it builds the spec on the approved design and writes it beside the document. Do not invoke `/to-spec` yourself or start implementing.
