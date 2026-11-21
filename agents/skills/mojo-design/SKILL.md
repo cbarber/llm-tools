@@ -1,6 +1,6 @@
 ---
 name: mojo-design
-description: Run the design phase for design-bearing work, settling product, system, and program design in question-frontier rounds recorded in a design document.
+description: Run the design phase for design-bearing work, settling product, system, and program design in question-frontier rounds, each stage approved by the human and recorded in a design document.
 disable-model-invocation: true
 ---
 
@@ -13,7 +13,7 @@ Use this for design-bearing work: implementation would otherwise choose conseque
 
 ## Stages
 
-Work three stages in order. Each settles only the decisions still unresolved at its level, so a stage with little unresolved stays short.
+Work three stages in order, each closed by its own human approval: product review, system design approval, then program design approval. Each settles only the decisions still unresolved at its level, so a stage with little unresolved stays short.
 
 1. **Product.** Settle what and why; defer how to the later stages. Agree the problem and the evidence that will show it solved before discussing the solution. Then agree the solution from the user's perspective. Out of scope means specific alternatives ruled out, each with its reason.
 2. **System.** Settle the architecture: which component owns each responsibility, how components interact, and the contracts between them.
@@ -52,4 +52,12 @@ Each round the user answers reshapes the tree: settled decisions push the fronti
 
 Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent with a fresh context window to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now. The _decisions_ are the user's: put each to them and wait. Keep a question open until the user clearly decides it.
 
-A stage is done when its frontier is empty: every branch of its design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
+A stage is done when its frontier is empty: every branch of its design tree visited, nothing left silently assumed. Then ask for the stage's approval.
+
+## Approval gates
+
+When a stage's frontier is empty, present its section of the design document and ask the user to approve it. Then stop and wait for the answer. Answers to questions are not approval, and neither is silence or a context renewal: only the user's explicit approval of that section is. If they ask for changes, revise the section and ask again. Do not open the next stage before its predecessor is approved.
+
+On approval, write the approval at the top of the section: `Approved by <user> on <date>.`, with any conditions attached. Commit the design document with the recorded approval.
+
+A later change to an approved section, from new facts or the user's request, reopens that section and any later section that rests on the changed decision: replace each one's approval line with `Reopened on <date>: <reason>.` before changing it. Present the changed decision and its consequences, review the whole section when its relationships change, and obtain approval again before writing a new approval line. Unaffected approvals remain valid.
