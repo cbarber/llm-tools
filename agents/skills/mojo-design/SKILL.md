@@ -9,7 +9,7 @@ disable-model-invocation: true
 Adapted from Matt Pocock's [`grilling`](https://github.com/mattpocock/skills/tree/main/skills/productivity/grilling)
 skill for this repository's workflow, with Dex Horthy's product-first, system, and program design stages.
 
-Use this for design-bearing work: implementation would otherwise choose consequential behavior, ownership, contracts, or code shape. Ground the problem and the codebase first. If grounding shows that code or an existing agreement already settles the consequential choices, the work is bounded: say so and stop rather than produce a design document.
+Use this for design-bearing work: implementation would otherwise choose consequential behavior, ownership, contracts, or code shape. Ground the problem and the codebase first. If grounding shows that code or an existing agreement already settles the consequential choices, the work is bounded: say so, point the user to `/mojo-bounded`, and stop rather than produce a design document.
 
 ## Stages
 
