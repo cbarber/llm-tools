@@ -137,6 +137,15 @@ allowed() {
   blocked
 }
 
+@test "a bounded change continues in the main conversation without a ticket" {
+  work-record --cwd "$A" init '.coordinator.session_id = "s1" | .next_action = "verify" | .artifacts.contract = "/c.md"' >/dev/null
+  stop "$A"
+  blocked
+  reason=$(jq -r '.reason' <<<"$output")
+  [[ "$reason" == *"next action: verify. "* ]]
+  [[ "$reason" != *"current ticket"* ]]
+}
+
 @test "a record naming no coordinator nudges no session and says so" {
   work-record --cwd "$A" init '.next_action = "implement TASK-1"' >/dev/null
   stop "$A"
