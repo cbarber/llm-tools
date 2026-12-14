@@ -64,3 +64,9 @@ nix flake update       # Update all inputs
 nix develop .#opencode
 nix develop .#claude-code
 ```
+
+## Agent skills
+
+### Issue tracker
+
+Issues are Backlog.md tasks under `backlog/`, managed with the `backlog` CLI. See `docs/agents/issue-tracker.md`.
