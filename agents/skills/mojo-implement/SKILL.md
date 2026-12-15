@@ -191,6 +191,9 @@ fi
      wait for human review. Evidence counts at the level the proof states.
    - Each criterion has evidence; rerun a claimed check when the evidence is
      thin or surprising. Unproven items and concerns are weighed, not skipped.
+   - A figure or cause in the report that you did not re-derive counts only
+     as cited, at the proof level it states (mojo-review's _Figures and
+     causes are claims_).
    - Ordinary unfinished work within the ticket's scope: dispatch a fresh
      implementer with the brief plus a pointer to the earlier report and the
      gap, recorded with step 2's commands. A needed decision outside the
@@ -252,12 +255,16 @@ scope's report for the human.
 2. **Reconcile the proof list** against the actual code, rerunning the
    evidence items rest on. An item broken or unproven at its level blocks; Minor
    findings never enter the loop. A blocking finding the artifact refutes is
-   recorded with that evidence and dropped. Write each finding and your
-   decision to the scope's report.
+   recorded with that evidence and dropped. A cause below real-code
+   execution does not justify a correction aimed at it: reproduce it or
+   exclude its rivals first, unless the fix holds whatever the cause. Write
+   each finding and your decision to the scope's report.
 3. **No blocking finding remains:** the scope passes. Clean up its
    proposals (step 5.6), then create one follow-up ticket per Minor finding
    worth keeping, in one bulk commit (the tracker doc's "Create follow-up
-   tickets" operation), then return to where the scope came from.
+   tickets" operation), then return to where the scope came from. Never
+   file a ticket against a cause below real-code execution: file the
+   observation, naming any such cause as a hypothesis with its proof level.
 4. **Blocking findings remain at round 3:** the bound is reached. Clean up
    its proposals (step 5.6), record `.human_gate = "<scope>: unresolved
    blocking findings after 3 correction rounds; see <report>"`, and stop.
@@ -449,6 +456,9 @@ Standing rules:
   satisfied criterion, with the tracker doc's "Close a ticket in its
   completing commit" operation. Leave an unmet criterion unchecked and the
   ticket open, and say why.
+- Figures and causes are claims (mojo-review's section of that name): a
+  figure or cause in a commit message or your report is re-derived or
+  cited with its source and proof level.
 - Do not write the coordinator's work record.
 - End with a report: commits (SHA and subject, and for fixups the owning
   SHA) and what each changes;
