@@ -231,6 +231,9 @@ verification of every round.
   ticket's, with the items their reviews added, re-run at its HEAD, since a
   later ticket can break an earlier one.
 
+A criterion that cannot be decided is a `human_gate`; never rewrite a
+criterion.
+
 A missing or unresolvable base is re-established from Git (the parent of the
 scope's first commit) and written as the report's `Base:` line with
 `work-record base <report> <commit>`, the one command that reads and writes
