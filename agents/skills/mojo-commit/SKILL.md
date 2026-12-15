@@ -53,6 +53,7 @@ Write commit messages succinct and exact. Conventional Commits format. No fluff.
 - Add body only for: non-obvious *why*, breaking changes, migration notes, linked issues
 - Wrap at 72 chars
 - Never itemize implementation.
+- A figure (count, size, time, ratio) is re-derived at commit time, with the conditions it was measured under, or left out: history cannot be corrected later (mojo-review's *Figures and causes are claims*)
 - Reference issues/PRs at end: `Closes #42`, `Refs #17`
 
 **What NEVER goes in:**
