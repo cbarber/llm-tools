@@ -63,7 +63,7 @@ Iterate until the user approves the breakdown.
 Publish the approved tickets with the tracker doc's operations, one issue per ticket, in dependency order (blockers first) so each ticket's blocking edges can reference real identifiers.
 
 - **Title**: the ticket title.
-- **Description**: what to build, the end-to-end behaviour this ticket makes work from the user's perspective, not layer-by-layer implementation.
+- **Description**: what to build, the end-to-end behaviour this ticket makes work from the user's perspective, not layer-by-layer implementation. It states the observation; a cause below real-code execution appears only as a labelled hypothesis with its proof level (mojo-review's _Figures and causes are claims_).
 - **Acceptance criteria**: each criterion, as the tracker records them.
 - **Proof**: with each criterion, the evidence that would show it, the proof level (assertion, source reference, failure-path exclusion, real-code execution, running-system reproduction), and the failure that level catches, in the criterion's text where the tracker has no field for it. Choose the lowest level that catches the failure that matters.
 - **Blocked by**: each blocking ticket, through the tracker's native blocking relationship where it has one, otherwise in the ticket's "Blocked by"; omit for a ticket that can start immediately.

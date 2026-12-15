@@ -163,6 +163,9 @@ Every finding carries:
   - **Minor** — judgement calls, baseline smells, a level you showed too
     high, polish.
 - **Evidence:** file and line or commit, with the quoted text or command output.
+- **Claims:** the figures and causes the finding rests on, each marked
+  re-derived or only cited, with its proof level (_Figures and causes are
+  claims_).
 - **Owning commit:** the SHA in `<base>..HEAD` that introduced it.
 
 Minor findings are reported but never block and never extend the correction
@@ -211,6 +214,20 @@ Verdict: every item proven at its stated level | blocking items remain
 ## Unproven
 <claims you could not verify>
 ```
+
+## Figures and causes are claims
+
+A figure (count, size, time, ratio) or a cause that crosses into another
+document — report, finding, ticket, commit message, PR body — is re-derived
+there or cited with its source and the proof level it reached. A figure
+carries the conditions it was measured under (build, run, machine state). A
+ratio or difference comes from a same-run pair, or it is not stated. A cause
+has its own proof level and names the rivals it excludes; proving the
+observation does not prove the cause. A ticket states the observation; it
+names a cause only once the cause reached real-code execution, otherwise as a
+hypothesis with its proof level.
+
+Proof levels are those of _Proof levels_ above.
 
 ## Why a proof list
 

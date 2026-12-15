@@ -216,8 +216,11 @@ the report for the human.
 2. **Reconcile the proof list** against the actual code, rerunning the
    evidence items rest on. An item broken or unproven at its level blocks;
    Minor findings never enter the loop. A blocking finding the artifact
-   refutes is recorded with that evidence and dropped. Write each finding
-   and your decision to the report.
+   refutes is recorded with that evidence and dropped. A cause below
+   real-code execution does not justify a correction aimed at it: reproduce
+   it or exclude its rivals first, unless the fix holds whatever the cause
+   (mojo-review's _Figures and causes are claims_). Write each finding and
+   your decision to the report.
 3. **No blocking finding remains:** the change passes; go to _Stop_.
 4. **Blocking findings remain at round 3:** record
    `.human_gate = "bounded change: unresolved blocking findings after 3
