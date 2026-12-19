@@ -1,6 +1,6 @@
 import type { MockServer } from "llm-mock-server";
 import { ChildProcessByStdio, execFile, spawn } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, copyFile, cp } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, copyFile, cp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -102,7 +102,7 @@ export async function startOpencode(
   const start = async () => {
     proc = spawn(
       "opencode",
-      ["serve", "--port", String(port)],
+      ["serve", "--port", String(port), ...(debug ? ["--print-logs", "--log-level", "DEBUG"] : [])],
       {
         cwd: dir,
         env: { ...process.env, OPENCODE_PORT: String(port), AUTO_LAUNCH: "false", ANTHROPIC_API_KEY: "", HOME: tempHome, XDG_CONFIG_HOME: join(tempHome, ".config") },
@@ -129,9 +129,10 @@ export async function startOpencode(
         if (debug) process.stderr.write(`[harness] startOpencode: fetch attempt failed: ${e}\n`);
         return false;
       }
-    }, 30_000, "opencode serve to start").catch((err) => {
+    }, 30_000, "opencode serve to start").catch(async (err) => {
       process.stderr.write("[opencode stderr]\n" + Buffer.concat(stderr).toString() + "\n");
       proc?.kill("SIGTERM");
+      await reportBootstrapInstall([join(tempHome, ".config", "opencode"), join(dir, ".opencode")]);
       throw err;
     });
   };
@@ -150,6 +151,28 @@ export async function startOpencode(
       await start();
       return stop;
     }
+  }
+}
+
+// opencode npm-installs @opencode-ai/plugin into each config dir at start and
+// waits on it before loading plugins, so a stalled install stalls the server.
+async function reportBootstrapInstall(dirs: string[]): Promise<void> {
+  const read = (path: string) => readFile(path, "utf8").catch((e) => `<${e.code ?? e}>`);
+  for (const d of dirs) {
+    const nm = join(d, "node_modules");
+    const names = (await readdir(nm).catch(() => [])).filter((n) => !n.startsWith("."));
+    const expanded = (await Promise.all(names.map(async (n) => n.startsWith("@")
+      ? (await readdir(join(nm, n)).catch(() => [])).map((s) => `${n}/${s}`)
+      : [n]))).flat();
+    const modules = await Promise.all(expanded.map(async (n) => {
+      const pkg = await read(join(nm, n, "package.json"));
+      try { return `${n}@${JSON.parse(pkg).version}`; } catch { return `${n}${pkg}`; }
+    }));
+    process.stderr.write(`[harness] bootstrap install in ${d}\n`
+      + `package.json: ${await read(join(d, "package.json"))}\n`
+      + `node_modules: ${modules.join(" ") || "<none>"}\n`
+      // Arborist writes the lockfile last, so its absence means the install never finished.
+      + `package-lock.json: ${(await read(join(d, "package-lock.json"))).startsWith("<") ? "<missing>" : "written"}\n`);
   }
 }
 
