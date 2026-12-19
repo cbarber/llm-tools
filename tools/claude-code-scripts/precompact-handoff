@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Claude Code PreCompact hook (auto): Claude Code compacts on its own, when
+# idle or at its context limit, without a reasoned handoff. For the
+# coordinating session in a Herdr pane, it blocks that compaction once per
+# record state and asks herdr-renew to have the session hand off, so it
+# renews the usual way: handoff, Stop, /compact, mojo-resume.
+
+set -euo pipefail
+
+input=$(cat)
+jq -e 'type == "object"' <<<"$input" >/dev/null 2>&1 || exit 0
+# Herdr's own /compact is manual, so renewal is never blocked.
+[[ "$(jq -r '.trigger // empty' <<<"$input")" == auto ]] || exit 0
+# Outside a Herdr pane nothing would ask for the handoff.
+[[ "${HERDR_ENV:-}" == 1 && -n "${HERDR_PANE_ID:-}" ]] || exit 0
+cwd=$(jq -r '.cwd // empty' <<<"$input")
+cwd=${cwd:-$PWD}
+session=$(jq -r '.session_id // empty' <<<"$input")
+
+[[ "$(work-record --cwd "$cwd" check 2>/dev/null)" == continue ]] || exit 0
+record=$(work-record --cwd "$cwd" read 2>/dev/null) || exit 0
+[[ -n "$session" && "$(jq -r '.coordinator.session_id // empty' <<<"$record")" == "$session" ]] || exit 0
+[[ "$(work-record --cwd "$cwd" handoff 2>/dev/null)" != current ]] || exit 0
+
+# Once per record state: when no handoff followed, the next compaction runs.
+revision=$(jq -r '.revision // 0' <<<"$record")
+request="$(dirname "$(work-record --cwd "$cwd" path)")/handoff-request"
+[[ "$(jq -r '.revision // empty' "$request" 2>/dev/null)" != "$revision" ]] || exit 0
+tmp=$(mktemp "$request.XXXXXX")
+jq -n --argjson r "$revision" --arg s "$session" --arg p "$HERDR_PANE_ID" \
+  '{revision: $r, session_id: $s, pane: $p}' >"$tmp"
+mv -f "$tmp" "$request"
+echo "Compaction skipped for a reasoned handoff: Herdr submits /mojo-handoff, then renews this pane." >&2
+exit 2

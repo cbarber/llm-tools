@@ -135,6 +135,12 @@ chosen intervention policy has a chance to run before exhaustion. A mechanical
 PreCompact checkpoint may supply evidence, but does not replace the required
 reasoned handoff or authorize blind fallback.
 
+When Claude Code compacts the coordinator on its own, idle or at its limit,
+without a current handoff, the PreCompact hook skips that compaction once per
+record state and Herdr submits /mojo-handoff, so renewal takes the path above.
+A second compaction in the same state proceeds, and mojo-resume pauses on the
+missing handoff as before.
+
 ## Intentional stops remain intentional
 
 Pause for consequential unresolved decisions, overrides of approved decisions,

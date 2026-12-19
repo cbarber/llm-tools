@@ -576,3 +576,95 @@ store_bash() {
   [ "$(wc -l <"$RENEW_LOG")" -le 501 ]
   [ "$(head -n 1 "$RENEW_LOG")" = 1001 ]
 }
+
+# ask [REVISION [PANE]]: what precompact-handoff writes in the sandbox.
+ask() {
+  mkdir -p "$(dirname "$(state_file)")"
+  jq -n --argjson r "${1:-$(work-record --cwd "$A" read | jq '.revision')}" --arg p "${2:-w9:p9}" \
+    '{revision: $r, session_id: "s1", pane: $p}' >"$(dirname "$(state_file)")/handoff-request"
+}
+
+ask_prompt="agent prompt w9:p9 /mojo-handoff --wait --until working --timeout 30000"
+
+@test "a skipped compaction is followed by /mojo-handoff, then the usual renewal" {
+  work-record --cwd "$A" init '.next_action = "implement TASK-1"' >/dev/null
+  export STUB_CWD="$A"
+  start_helper
+  ask
+  logged "asked for a handoff at record revision"
+  [ "$(prompts)" = "$ask_prompt" ]
+  # The handoff the session writes, and the Stop hook's renewal request.
+  echo "Next: implement TASK-1" >"$SCRATCH/handoff.md"
+  work-record --cwd "$A" handoff "$SCRATCH/handoff.md" >/dev/null
+  request
+  logged "resumed handoff"
+  [ "$(prompts)" = "$(printf '%s\n' "$ask_prompt" 'agent prompt w9:p9 /compact' 'agent prompt w9:p9 /mojo-resume --wait --until working --timeout 30000')" ]
+}
+
+@test "a handoff is asked for at most once per record revision" {
+  work-record --cwd "$A" init '.next_action = "implement TASK-1"' >/dev/null
+  start_helper
+  ask
+  logged "asked for a handoff"
+  ask
+  sleep 0.5
+  [ "$(prompts)" = "$ask_prompt" ]
+  work-record --cwd "$A" record . >/dev/null
+  ask
+  for _ in $(seq 50); do [ "$(prompts | wc -l)" -ge 2 ] && break; sleep 0.1; done
+  [ "$(prompts | wc -l)" -eq 2 ]
+}
+
+@test "a handoff request the record has moved past is not acted on" {
+  work-record --cwd "$A" init '.next_action = "implement TASK-1"' >/dev/null
+  start_helper
+  ask 0
+  work-record --cwd "$A" record . >/dev/null
+  ask 0
+  sleep 0.5
+  [ ! -s "$HERDR_LOG" ]
+}
+
+@test "a pane busy beyond the wait is asked once it settles, unless the record moves on" {
+  work-record --cwd "$A" init '.next_action = "implement TASK-1"' >/dev/null
+  touch "$STUB_BUSY"
+  start_helper
+  ask
+  logged "waiting: before /mojo-handoff: agent did not settle"
+  [ -z "$(prompts)" ]
+  rm "$STUB_BUSY"
+  logged "asked for a handoff"
+  [ "$(prompts)" = "$ask_prompt" ]
+  stop_helper
+
+  : >"$HERDR_LOG"
+  : >"$RENEW_LOG"
+  touch "$STUB_BUSY"
+  start_helper
+  work-record --cwd "$A" record . >/dev/null
+  ask
+  logged "waiting: before /mojo-handoff"
+  work-record --cwd "$A" record . >/dev/null
+  rm "$STUB_BUSY"
+  sleep 0.5
+  [ -z "$(prompts)" ]
+}
+
+@test "handoff requests left before the helper started, for another pane, or malformed are ignored" {
+  work-record --cwd "$A" init '.next_action = "implement TASK-1"' >/dev/null
+  ask
+  start_helper
+  logged "watching"
+  sleep 0.3
+  work-record --cwd "$A" record . >/dev/null
+  ask "$(work-record --cwd "$A" read | jq '.revision')" w1:p1
+  sleep 0.3
+  echo '{"revision": "1; touch pwned", "pane": "w9:p9"}' >"$(dirname "$(state_file)")/handoff-request"
+  sleep 0.3
+  echo 'not json' >"$(dirname "$(state_file)")/handoff-request"
+  sleep 0.3
+  [ ! -s "$HERDR_LOG" ]
+  # Still watching: this pane's own request is served.
+  ask
+  logged "asked for a handoff"
+}

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Renews a sandboxed Claude Code session's context in its own Herdr pane:
-# /compact, confirm the compaction, then submit the mojo-resume entry.
-# Until /compact is typed, a pane that has not settled is retried for as
-# long as the handoff stays current; after that, one attempt per handoff.
+# /compact, confirm the compaction, then submit the mojo-resume entry. When
+# the PreCompact hook skipped a compaction Claude started on its own, it
+# first submits /mojo-handoff, so the session hands off and renews as usual.
+# Until /compact or /mojo-handoff is typed, a pane that has not settled is
+# retried for as long as the handoff stays current or the record revision
+# holds; after that, one attempt per handoff or revision.
 # Runs outside the sandbox, started by the Claude Code shell before it
 # launches Claude, and exits with the process it watches. The sandbox never
 # gets the Herdr socket; the agent can only ask, through the renewal state
@@ -242,11 +245,11 @@ settled() {
 }
 
 # Nothing was typed into the pane, so the loop tries again later; the user
-# hears of it once per handoff.
+# hears of it once per request.
 unsettled() {
-  [[ -n "${waiting[$handoff]:-}" ]] || {
+  [[ -n "${waiting[$key]:-}" ]] || {
     log "waiting: $1"
-    "$herdr" notification show "Context renewal waiting" --body "$1. Renewal continues once the agent is idle, while the handoff stays current." >/dev/null 2>&1 || true
+    "$herdr" notification show "Context renewal waiting" --body "$1. Renewal continues once the agent is idle, while the request stays current." >/dev/null 2>&1 || true
   }
   exit "$UNSETTLED"
 }
@@ -256,7 +259,7 @@ unsettled() {
 # attempt.
 renew() {
   local why
-  [[ -n "${waiting[$handoff]:-}" ]] || log "renewing handoff $handoff"
+  [[ -n "${waiting[$key]:-}" ]] || log "renewing handoff $handoff"
   why=$(settled) || unsettled "before /compact: $why"
   handoff_holds || before_compact "the handoff changed before /compact"
   [[ "$(pending)" == "$handoff" ]] || before_compact "the renewal request changed before /compact"
@@ -288,6 +291,35 @@ renew() {
   log "resumed handoff $handoff"
 }
 
+# The record revision the PreCompact hook asked for a handoff at, when the
+# request is for this pane and well formed.
+asked_revision() {
+  local file
+  file="$(dirname "$state_file")/handoff-request"
+  [[ -f "$file" ]] || return 0
+  # shellcheck disable=SC2016 # jq variables, not shell
+  bounded jq -r --arg pane "$pane" '
+    select(type == "object" and .pane == $pane and (.revision | type == "number" and . >= 0 and floor == .))
+    | .revision' "$file" 2>/dev/null || true
+}
+
+# The record is still in the state the handoff was asked for at.
+revision_holds() {
+  [[ "$(bounded work-record --cwd "$cwd" read 2>/dev/null | jq -r '.revision // 0' 2>/dev/null || true)" == "$revision" ]]
+}
+
+# One request for a handoff at $revision; the handoff's own renewal request
+# follows from the Stop hook. Runs in a subshell like renew.
+ask_handoff() {
+  local why
+  [[ -n "${waiting[$key]:-}" ]] || log "asking for a handoff at record revision $revision"
+  why=$(settled) || unsettled "before /mojo-handoff: $why"
+  revision_holds || pause "the record changed before /mojo-handoff" "Nothing was submitted; the session compacts on its own as usual."
+  [[ "$(agent_status prompt "$pane" /mojo-handoff --wait --until working --timeout "$START_TIMEOUT_MS")" == working ]] ||
+    pause "/mojo-handoff did not start a turn" "Hand off with /mojo-handoff, or let the session compact on its own."
+  log "asked for a handoff at record revision $revision"
+}
+
 pending() {
   local found
   found=$(request_field requested)
@@ -295,25 +327,36 @@ pending() {
   echo "$found"
 }
 
-# Every handoff attempted in this helper's lifetime: at most one attempt
-# per handoff that reached /compact, whatever the state file says later. A
-# request left from an earlier session is not this session's to act on.
-# waiting holds when an unsettled handoff may be tried again.
+# Runs $2 for request key $1 once it is due and $3 holds, at most once
+# unless the pane had not settled.
+attempt() {
+  key=$1
+  [[ -z "${attempted[$key]:-}" ]] && ((SECONDS >= ${waiting[$key]:-0})) && "$3" || return 0
+  attempted[$key]=1
+  local status=0
+  ("$2") || status=$?
+  if ((status == UNSETTLED)); then
+    unset 'attempted[$key]'
+    waiting[$key]=$((SECONDS + RETRY_SECONDS))
+  fi
+}
+
+# Every request attempted in this helper's lifetime, keyed by handoff or by
+# record revision: at most one attempt per handoff that reached /compact and
+# per revision that reached /mojo-handoff, whatever the state files say
+# later. A request left from an earlier session is not this session's to act
+# on. waiting holds when an unsettled request may be tried again.
 declare -A attempted=() waiting=()
 handoff=$(pending)
 [[ -z "$handoff" ]] || attempted[$handoff]=1
+revision=$(asked_revision)
+[[ -z "$revision" ]] || attempted[revision:$revision]=1
 log "watching $state_file for pid $watch"
 while kill -0 "$watch" 2>/dev/null; do
   handoff=$(pending)
-  if [[ -n "$handoff" && -z "${attempted[$handoff]:-}" ]] && ((SECONDS >= ${waiting[$handoff]:-0})) && handoff_holds; then
-    attempted[$handoff]=1
-    status=0
-    (renew) || status=$?
-    if ((status == UNSETTLED)); then
-      unset 'attempted[$handoff]'
-      waiting[$handoff]=$((SECONDS + RETRY_SECONDS))
-    fi
-  fi
+  [[ -z "$handoff" ]] || attempt "$handoff" renew handoff_holds
+  revision=$(asked_revision)
+  [[ -z "$revision" ]] || attempt "revision:$revision" ask_handoff revision_holds
   sleep "$POLL_SECONDS"
 done
 log "pid $watch exited"

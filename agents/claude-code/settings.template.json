@@ -28,6 +28,17 @@
         ]
       }
     ],
+    "PreCompact": [
+      {
+        "matcher": "auto",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "precompact-handoff"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "matcher": "",
