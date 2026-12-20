@@ -1,6 +1,6 @@
 import type { MockServer } from "llm-mock-server";
 import { ChildProcessByStdio, execFile, spawn } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, copyFile, cp, readFile, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, copyFile, cp, readFile, readdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -94,6 +94,7 @@ export async function startOpencode(
   const stderr: Buffer[] = [];
 
   const tempHome = await createTempHome(skipTemperInstall);
+  await seedBootstrapInstall([join(tempHome, ".config", "opencode"), join(dir, ".opencode")]);
 
   const debug = process.env.HARNESS_DEBUG === "1";
 
@@ -151,6 +152,25 @@ export async function startOpencode(
       await start();
       return stop;
     }
+  }
+}
+
+// opencode skips its bootstrap install when node_modules exists and
+// package-lock.json's root lists every package.json dependency plus
+// @opencode-ai/plugin (packages/core/src/npm.ts, Npm.install), so seeding
+// from `bun install --cwd agents/opencode/plugins` lets start skip the network.
+async function seedBootstrapInstall(dirs: string[]): Promise<void> {
+  const source = join(import.meta.dir, "..", "agents", "opencode", "plugins", "node_modules");
+  const pluginPkg = join(source, "@opencode-ai", "plugin", "package.json");
+  const version = await readFile(pluginPkg, "utf8").then((s) => JSON.parse(s).version as string, () => {
+    throw new Error(`seed source ${pluginPkg} missing: run \`bun install --cwd agents/opencode/plugins\``);
+  });
+  const dependencies = { "@opencode-ai/plugin": version };
+  for (const d of dirs) {
+    await mkdir(d, { recursive: true });
+    await symlink(source, join(d, "node_modules"), "dir");
+    await writeFile(join(d, "package.json"), JSON.stringify({ dependencies }));
+    await writeFile(join(d, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies } } }));
   }
 }
 
