@@ -2,6 +2,9 @@
 name: mojo-complete
 description: Session completion checklist — fires when unpushed work remains
 once: true
+# Claude Code hides it: publishing is the coordinator's; OpenCode's temper still fires it.
+disable-model-invocation: true
+user-invocable: false
 triggers:
   - event: session.idle
     when: "git log origin/HEAD..HEAD --oneline 2>/dev/null | grep -q ."
@@ -21,7 +24,7 @@ triggers:
 
 1. File issues for remaining work
 2. Run quality gates (tests, linters, builds)
-3. Update backlog (close/update tasks)
+3. Update the issue tracker (close/update tickets) with the tracker doc's operations
 4. Push to remote:
 
    ```bash

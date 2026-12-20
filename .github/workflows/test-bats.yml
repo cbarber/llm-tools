@@ -1,0 +1,52 @@
+name: Test Bats Suites
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "agents/**"
+      - "tools/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/test-bats.yml"
+  pull_request:
+    paths:
+      - "agents/**"
+      - "tools/**"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/test-bats.yml"
+  workflow_dispatch:
+
+jobs:
+  test-bats:
+    name: Run bats suites
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+
+      - name: Configure AppArmor for bubblewrap
+        run: |
+          # Suites that launch agent-sandbox need bwrap's user namespaces.
+          sudo tee /etc/apparmor.d/nix-bwrap << 'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile nix-bwrap /nix/store/*/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+          sudo apparmor_parser -r /etc/apparmor.d/nix-bwrap
+
+      # The claude-code-scripts install check runs the *-path.bats suites
+      # against the packaged scripts.
+      - name: Build the claude-code shell
+        run: nix build --no-link .#claude-code
+
+      - name: Run bats suites
+        run: nix develop .#default --command bats tools/test-claude-auth.bats agents/claude-code/test-setup-settings.bats tools/claude-code-scripts/test-stop-continue.bats tools/claude-code-scripts/test-compact-resume.bats tools/claude-code-scripts/test-precompact-handoff.bats agents/claude-code/test-setup-shell.bats tools/claude-code-scripts/test-herdr-renew.bats tools/claude-code-scripts/test-context-status.bats tools/test-git-hooks.bats tools/claude-code-scripts/test-session-model.bats tools/test-skill-install.bats agents/opencode/test-setup-shell.bats tools/test-agent-api-tokens.bats tools/test-forge.bats

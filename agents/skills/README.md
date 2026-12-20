@@ -61,3 +61,7 @@ itself discovers.
 
 All mojotech skills use the `mojo-` prefix to avoid collisions with
 third-party skills installed by the user.
+
+`to-spec` and `to-tickets` keep their upstream names: they adapt Matt
+Pocock's skills of the same name, so shell entry installs them over his
+copies and `/to-spec` and `/to-tickets` run the adapted versions.
