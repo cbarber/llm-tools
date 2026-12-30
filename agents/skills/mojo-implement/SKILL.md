@@ -1,14 +1,15 @@
 ---
 name: mojo-implement
-description: Coordinate an approved ticket breakdown — one ticket at a time through a fresh implementer and one fresh review, done when every criterion is proven at its stated proof level, reconciled and recorded
+description: Coordinate an approved ticket breakdown — one ticket at a time, each as one workflow run of a fresh implementer and one fresh review, done when every criterion is proven at its stated proof level, reconciled and recorded
 ---
 
 # mojo-implement
 
 You coordinate the approved tickets for this checkout. You do not implement
-them yourself: each ticket goes to a fresh implementer, you reconcile its
-report against Git and the issue tracker, have it reviewed in fresh context, record
-the outcome, and only then advance. One ticket reaches its reviewed result
+them yourself: each ticket runs as one dynamic workflow run, in which a fresh
+implementer does the work and a fresh reviewer reviews it; you reconcile the
+run's reports against Git and the issue tracker, record the outcome, and only
+then advance. One ticket reaches its reviewed result
 before the next begins, and the combined proof list is re-run at the
 integrated result before you stop.
 
@@ -139,11 +140,11 @@ fi
    unapproved, not found, or already closed is reconciled before
    advancing. A tracker requirement the operation reports unmet is a
    `human_gate`. For a current ticket, inspect
-   `git log` and `git status` for an earlier implementer's work first; if an
-   implementer is still running, wait for it rather than dispatching another.
+   `git log` and `git status` for an earlier implementer's work first; if its
+   workflow run is still running, wait for it rather than starting another.
 2. **Record the dispatch.** The ticket's report, beside the record, starts
    with its review base; the record links the report, never the base. Both
-   commands keep an existing base and correction round, so re-dispatching
+   commands keep an existing base and correction round, so a new run for
    unfinished work on the same ticket neither moves the base nor resets the
    round:
 
@@ -152,7 +153,7 @@ fi
    work-record base "$report" HEAD >/dev/null
    work-record record '.correction_round = (if .current_ticket == $t then .correction_round else 0 end)
      | .current_ticket = $t | .next_action = $a | .artifacts.reports[$t] = $r' \
-     --arg t TASK-N --arg a "reconcile TASK-N implementer report" --arg r "$report"
+     --arg t TASK-N --arg a "reconcile TASK-N workflow run" --arg r "$report"
    ```
 
 3. **Choose pointers.** The ticket's references, spec/design links from the
@@ -161,14 +162,38 @@ fi
    languages this ticket touches: installed skills whose description says
    they hold a language's style. Select only what applies; with none
    installed, there are none to name.
-4. **Dispatch a fresh implementer** with the Agent tool: the `implementer`
-   agent type, or a general-purpose subagent where none is installed; never a
-   `fork`, which would inherit this conversation. The prompt
-   is the brief below; the brief is the only channel guaranteed to reach the
-   implementer before its first edit, so it carries the standing rules itself
-   and points at everything else. Wait for the report; do not edit the
-   checkout or dispatch other work meanwhile.
-5. **Reconcile** the report against actual state; do not trust it alone:
+4. **Run the ticket's workflow** with the Workflow tool: `scriptPath` is
+   `ticket.js` in this skill's base directory, and `args` an object of:
+   - `ticket`, `report` (the ticket's report path) and `round` (the
+     record's `correction_round`);
+   - `implementerBrief`, `reviewerBrief` and `fixBrief`: the briefs below,
+     filled in. The script cannot read files, so each is the full text; a
+     brief is the only channel guaranteed to reach its agent before its
+     first edit, so it carries the standing rules itself and points at
+     everything else;
+   - `findings`, only to continue correction: the confirmed blocking
+     findings and accepted proposals, which skips implementation and review;
+   - `steps`, the saved workflows the repository's instructions name for
+     the run, if any;
+   - `implementerType` and `reviewerType` as `general-purpose` where the
+     role agents are not installed.
+
+   The run dispatches the `implementer` role agent; an empty result is an
+   implementer stopped at its turn cap, which the run never continues but
+   replaces with a fresh one pointed at Git and the ticket's report. It
+   then runs the repository's steps (its `mojo-ticket-step` saved workflow
+   and those in `steps`), dispatches one fresh `reviewer`, and runs
+   correction rounds up to the bound, each with a fix implementer. It ends
+   at a human gate, at the ticket's completion, or where it cannot decide,
+   and returns `status` (`done`, `gate` or `reconcile`), `reason`, `round`,
+   each role agent's report and each step's result. Wait for it; do not
+   edit the checkout or dispatch other work meanwhile, and never use a
+   `fork`, which would inherit this conversation.
+5. **Reconcile** the run's reports against actual state; do not trust them
+   alone. First append every report to the ticket's report below its
+   `Base:` line and record the run's round:
+   `work-record record '.correction_round = $r' --argjson r <round>`.
+   - `gate`: record `.human_gate` as its reason and stop.
    - `git log --oneline <base>..HEAD` matches the reported commits, and
      `git status --short` shows no leftover changes from the implementer.
    - The ticket is closed with the satisfied criteria checked, and the one
@@ -195,18 +220,14 @@ fi
    - A figure or cause in the report that you did not re-derive counts only
      as cited, at the proof level it states (mojo-review's _Figures and
      causes are claims_).
-   - Ordinary unfinished work within the ticket's scope: dispatch a fresh
-     implementer with the brief plus a pointer to the earlier report and the
-     gap, recorded with step 2's commands. A needed decision outside the
-     approved scope: record a `human_gate` and stop.
-   - An implementer stopped at its turn cap returns a notice instead of a
-     report. Never continue it: append the notice to the ticket's report
-     and dispatch a fresh implementer as for unfinished work, pointed at
-     Git (its commits since the base and any uncommitted changes) and that
-     report.
-6. **Review.** Append the implementer's report and your reconciliation to
-   the ticket's report below its `Base:` line, then run _Review and
-   correction_ below with the ticket as its scope. Advance only once every
+   - Ordinary unfinished work within the ticket's scope, including a run
+     whose implementers all stopped at their turn cap: start a new run with
+     the brief plus a pointer to the ticket's report and the gap, recorded
+     with step 2's commands. A needed decision outside the approved scope:
+     record a `human_gate` and stop.
+6. **Review.** Append your reconciliation to the ticket's report, then
+   reconcile the run's review and correction rounds with _Review and
+   correction_ below, the ticket as its scope. Advance only once every
    item is proven at its level.
 7. **Record the outcome and advance.** Reload this skill afterwards to
    select the next ticket:
@@ -214,7 +235,7 @@ fi
    ```bash
    work-record record '.current_ticket = null | .next_action = "select next ticket"
      | .agents += [{role: "implementer", ticket: $t, id: $id}]' \
-     --arg t TASK-N --arg id "<agent id, if reported>"
+     --arg t TASK-N --arg id "<workflow run id>"
    ```
 
 Continue through the approved tickets without asking permission to proceed.
@@ -230,7 +251,11 @@ verification of every round.
 
 - **Ticket:** base from its report's `Base:` line; contract is the ticket;
   its proof list is each criterion's proof, from the ticket or the
-  implementer's report.
+  implementer's report. Its workflow run dispatches the reviewer (step 1)
+  and, each correction round, a fix implementer that does steps 5.2 to 5.4
+  in the checkout; you do the rest from the run's result. A confirmed
+  blocking finding the run leaves open below the bound goes to a new run
+  with `findings`.
 - **`integrated`:** base from its report's `Base:` line, copied from
   the first approved ticket's report on entry; contract is every approved
   ticket and the spec/design references; its proof list is every approved
@@ -258,14 +283,13 @@ level. A level the reviewer and the proof's author dispute, which neither
 settles by showing a failure, is yours to rule: note the ruling in the
 scope's report for the human.
 
-1. **Dispatch one fresh reviewer** for a ticket, the `reviewer` agent
-   type (a general-purpose subagent where none is installed) with the
-   reviewer brief below, never a `fork` and never a continued earlier
-   reviewer. Give it the artifact, contract, and proof list only: no rest
-   of the implementer report, no reasoning from this conversation. Record
-   `.next_action = "review <scope> round <r>"` and wait for its report. A
-   reviewer stopped at its turn cap gave no verdict: record a `human_gate`
-   naming the cap and stop. `integrated` has no reviewer: re-run each
+1. **Dispatch one fresh reviewer** for a ticket: its workflow run does,
+   the `reviewer` agent type (a general-purpose subagent where none is
+   installed) with the reviewer brief below, never a `fork` and never a
+   continued earlier reviewer. Give it the artifact, contract, and proof
+   list only: no rest of the implementer report, no reasoning from this
+   conversation. A reviewer stopped at its turn cap gave no verdict: the
+   run ends at a gate naming it; record the `human_gate` and stop. `integrated` has no reviewer: re-run each
    item's evidence yourself and mark it proven, broken, or unproven.
 2. **Reconcile the proof list** against the actual code, rerunning the
    evidence items rest on. An item broken or unproven at its level blocks; Minor
@@ -285,7 +309,8 @@ scope's report for the human.
    blocking findings after 3 correction rounds; see <report>"`, and stop.
 5. **Otherwise run a correction round:**
    1. **Count the round** before changing anything, so renewal mid-round
-      resumes it rather than repeating it uncounted:
+      resumes it rather than repeating it uncounted (a ticket's run counts
+      its own rounds, recorded when it returns):
       `work-record record '.correction_round += 1 | .next_action = $a'
       --arg a "correct <scope> round <r+1>"`.
    2. **Inspect each proposal** without checking it out:
@@ -448,8 +473,8 @@ criterion carries its proof: the evidence that would show it, the proof level
 (assertion, source reference, failure-path exclusion, real-code execution,
 running-system reproduction), and the failure that level catches. For a
 criterion without one, write it into your report before your first edit,
-drafted in your scratch directory: the lowest level that catches the failure
-that matters.
+drafted in <scratch directory>/proofs.md: the lowest level that catches the
+failure that matters.
 Design and spec: <references>
 Earlier work: <reports or commits this ticket builds on, if any>
 Guidance: <repository instructions and applicable style skills>
@@ -492,14 +517,17 @@ Standing rules:
   SHA) and what each changes;
   verification commands with their actual outcomes; each acceptance
   criterion with its proof and the evidence it reached; anything unproven;
-  decisions you made where the ticket left details open; concerns.
+  decisions you made where the ticket left details open; concerns. Its
+  last line is `Status: done`, or `Status: gate: <the decision needed>`
+  when the ticket needs a decision outside its approved scope.
 ```
 
 ## Fix brief
 
-A fix implementer corrects one confirmed finding in a scope whose tickets
-are already closed. Its brief is the implementer brief with its first two
-paragraphs replaced by the text below and its rule to close the ticket
+A fix implementer corrects confirmed findings in a scope whose tickets are
+already closed: in a ticket's workflow run, the open findings and proposals
+the run appends to the brief; otherwise one finding. Its brief is the
+implementer brief with its first two paragraphs replaced by the text below and its rule to close the ticket
 replaced by the fix rule; every other standing rule stays verbatim.
 
 ```text
@@ -508,9 +536,10 @@ result of the approved tickets> in the repository at <checkout> (branch
 <branch>, base commit <base>).
 
 Finding: <finding with its evidence | failing check with its log>; owning
-commit <owning SHA>.
+commit <owning SHA> | the open findings and proposals below.
 Re-run: <open items and proven items the fix may touch, each with its
-evidence and level>; report each one's outcome.
+evidence and level | the open items below and the proven items the fixes
+touch>; report each one's outcome.
 Contract: <each ticket in the scope>, read through the issue tracker doc
 <tracker doc>; design and spec: <references>.
 Guidance: <repository instructions and applicable style skills>
@@ -519,8 +548,15 @@ Guidance: <repository instructions and applicable style skills>
 The fix rule:
 
 ```text
-- Fix only this finding, as `git commit --fixup=<owning SHA>`. Its tickets
-  are already closed: leave them unchanged.
+- Fix only these findings, each as `git commit --fixup=<owning SHA>`. Its
+  tickets are already closed: leave them unchanged.
+- Inspect each proposal with `git show <fixup SHA>` and apply it with
+  `git cherry-pick <fixup SHA>` only if it fixes a confirmed blocking
+  finding, stays inside the contract and targets its owning commit as
+  `fixup! <owning subject>`; record a finding the artifact refutes with
+  that evidence. The report's last line is `Status: proven` when every
+  re-run item is proven, `Status: blocking` when one is not, or
+  `Status: gate: <the decision needed>`.
 ```
 
 ## Reviewer brief
@@ -537,7 +573,9 @@ Follow the mojo-review skill, invoking it unless already preloaded.
 Artifact: the commits <base>..HEAD.
 Contract: <TASK-N>, read through the issue tracker doc <tracker doc>;
 design and spec: <references>.
-Proof list: <each criterion → evidence → level → failure it catches>
+Proof list: <each criterion → evidence → level → failure it catches; in a
+workflow run, for a criterion without one, the proof the implementer drafts
+in <implementer's scratch directory>/proofs.md>
 Guidance: <repository instructions and applicable style skills>
 Proposal workspace: branch review/<TASK-N>-r0, worktree
 <scratch directory>/review-<TASK-N>-r0.

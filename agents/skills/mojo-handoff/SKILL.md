@@ -64,8 +64,9 @@ HEAD: <full SHA from above>
 or proposal awaiting reconciliation. How to pick it up without repeating it.>
 
 ## Running workers
-<Each background worker still running, one per line: agent id, ticket,
-role (implementer, reviewer, fixup), and the report it will return. Or
+<Each background worker still running, one per line: agent or workflow
+run id, ticket, role (ticket workflow run, implementer, reviewer, fixup),
+and the report it will return. Or
 "none". Workers keep running through compaction and report afterwards, so
 renewal does not wait for them; the resumed context must not dispatch
 them again.>
