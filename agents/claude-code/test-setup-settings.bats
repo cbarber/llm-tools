@@ -378,6 +378,29 @@ stop_groups() {
   [ "$output" = '[{"matcher":"","commands":["session-model"]},{"matcher":"compact","commands":["compact-resume"]}]' ]
 }
 
+@test "the real template makes fresh settings deny instead of prompting" {
+  cp "$REAL_TEMPLATE" "$TEMPLATE"
+
+  run_setup
+  [ "$status" -eq 0 ]
+  run jq -c '.permissions.denyInsteadOfPrompting' "$SETTINGS"
+  [ "$output" = "true" ]
+}
+
+@test "the real template makes edited settings deny instead of prompting" {
+  jq 'del(.permissions)' "$REAL_TEMPLATE" >"$TEMPLATE"
+  run_setup
+  jq '.permissions = {"allow": ["Bash(make:*)"]} | .env.MINE = "1"' \
+    "$SETTINGS" >"$TEST_REPO/local"
+  cp -f "$TEST_REPO/local" "$SETTINGS"
+  cp "$REAL_TEMPLATE" "$TEMPLATE"
+
+  run_setup
+  [ "$status" -eq 0 ]
+  run jq -c '[.permissions, .env.MINE]' "$SETTINGS"
+  [ "$output" = '[{"allow":["Bash(make:*)"],"denyInsteadOfPrompting":true},"1"]' ]
+}
+
 @test "the real template moves automatic compaction to 400k in existing settings" {
   jq '.autoCompactEnabled = false | del(.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW)' "$REAL_TEMPLATE" >"$TEMPLATE"
   run_setup

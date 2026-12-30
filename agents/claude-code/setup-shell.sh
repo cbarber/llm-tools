@@ -14,6 +14,16 @@ fi
 
 export SETTINGS_TEMPLATE="${SETTINGS_TEMPLATE}"
 
+# Claude Code 2.1.358 honours permissions.denyInsteadOfPrompting from
+# --settings but not from project settings, so each launch passes the
+# checkout's local value there.
+deny-prompts-settings() {
+  jq -c 'select(.permissions.denyInsteadOfPrompting != null)
+    | {permissions: {denyInsteadOfPrompting: .permissions.denyInsteadOfPrompting}}' \
+    .claude/settings.local.json 2>/dev/null
+}
+export -f deny-prompts-settings
+
 # Deliberately not named `claude`: bash exports functions into the sandbox as
 # BASH_FUNC_<name>%%, so a wrapper shadowing the binary would re-enter
 # agent-sandbox there and the nested launch dies in bubblewrap, which cannot map
@@ -21,8 +31,9 @@ export SETTINGS_TEMPLATE="${SETTINGS_TEMPLATE}"
 if [[ "${AGENT_SANDBOX:-true}" == "true" ]] && [[ -x "$AGENT_SANDBOX_SCRIPT" ]]; then
   sandboxed-claude() {
     (
+      settings=$(deny-prompts-settings) || settings=
       # agent-sandbox is a function, which exec would look up on PATH instead.
-      exec "$AGENT_SANDBOX_SCRIPT" claude --allow-dangerously-skip-permissions --dangerously-skip-permissions "$@"
+      exec "$AGENT_SANDBOX_SCRIPT" claude --allow-dangerously-skip-permissions --dangerously-skip-permissions ${settings:+--settings "$settings"} "$@"
     )
   }
   export -f sandboxed-claude
@@ -38,17 +49,18 @@ if [[ "${AGENT_SANDBOX:-true}" == "true" ]] && [[ -x "$AGENT_SANDBOX_SCRIPT" ]];
 fi
 
 ${SETUP_SETTINGS_SCRIPT}
+settings=$(deny-prompts-settings) || settings=
 
 if [[ -n "${IN_AGENT_SANDBOX:-}" ]]; then
   echo "Already in sandbox, starting Claude Code directly..."
-  exec claude
+  exec claude ${settings:+--settings "$settings"}
 elif [[ "${AUTO_LAUNCH:-true}" == "true" ]]; then
   if declare -f sandboxed-claude >/dev/null 2>&1; then
     echo "Launching Claude Code in sandbox (disable with AGENT_SANDBOX=false)..."
     # Equivalent to sandboxed-claude, but exec'able: a function cannot be exec'd.
-    exec "$AGENT_SANDBOX_SCRIPT" claude --allow-dangerously-skip-permissions --dangerously-skip-permissions
+    exec "$AGENT_SANDBOX_SCRIPT" claude --allow-dangerously-skip-permissions --dangerously-skip-permissions ${settings:+--settings "$settings"}
   else
-    exec claude
+    exec claude ${settings:+--settings "$settings"}
   fi
 else
   echo "Claude Code environment ready."

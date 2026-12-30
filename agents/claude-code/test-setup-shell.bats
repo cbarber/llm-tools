@@ -59,3 +59,20 @@ STUB
   run "$BASH" -c 'echo "$AUTHORED_BY_AGENT"'
   [ "$output" = "claude-code" ]
 }
+
+@test "sandboxed-claude passes the local prompt denial as flag settings" {
+  mkdir -p .claude
+  echo '{"env": {"A": "1"}, "permissions": {"allow": ["Bash(make:*)"], "denyInsteadOfPrompting": true}}' \
+    >.claude/settings.local.json
+  run sandboxed-claude --x
+  [ "$status" = 0 ]
+  grep -qx -- "$SCRATCH/checkout claude .* --settings {\"permissions\":{\"denyInsteadOfPrompting\":true}} --x" "$SCRATCH/helper.log"
+}
+
+@test "sandboxed-claude passes a locally disabled prompt denial as false" {
+  mkdir -p .claude
+  echo '{"permissions": {"denyInsteadOfPrompting": false}}' >.claude/settings.local.json
+  run sandboxed-claude --x
+  [ "$status" = 0 ]
+  grep -qx -- "$SCRATCH/checkout claude .* --settings {\"permissions\":{\"denyInsteadOfPrompting\":false}} --x" "$SCRATCH/helper.log"
+}

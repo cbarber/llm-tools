@@ -1,9 +1,10 @@
 ---
 id: TASK-129
 title: Prompts become denials in bypass mode
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-30 22:35'
+updated_date: '2026-12-30 22:45'
 labels: []
 dependencies: []
 references:
@@ -19,6 +20,6 @@ An unattended agent never stalls on a permission prompt: the Claude Code setting
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A new and an existing session get permissions.denyInsteadOfPrompting true from the settings template. Proof: settings-merge bats case on a fresh and an existing settings file; real-code execution; catches the key missing or overwritten by a user edit.
-- [ ] #2 In bypass mode, a command matching an ask rule is denied without a prompt. Proof: headless or tmux Claude Code run with an ask rule, output shows the denial; running-system reproduction; catches the setting not reaching the session.
+- [x] #1 A new and an existing session get permissions.denyInsteadOfPrompting true from the settings template. Proof: settings-merge bats case on a fresh and an existing settings file; real-code execution; catches the key missing or overwritten by a user edit.
+- [x] #2 In bypass mode, a command matching an ask rule is denied without a prompt. Proof: headless or tmux Claude Code run with an ask rule, output shows the denial; running-system reproduction; catches the setting not reaching the session.
 <!-- AC:END -->
