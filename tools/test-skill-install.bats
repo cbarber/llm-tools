@@ -1,5 +1,6 @@
 #!/usr/bin/env bats
-# How shell entry installs this repo's skills into a shared skills directory.
+# How shell entry installs this repo's skills into a shared skills directory,
+# and the Claude Code shell its role agents into Claude Code's agents directory.
 
 TOOLS="$(cd "$(dirname "$BATS_TEST_FILENAME")" && pwd)"
 
@@ -7,13 +8,19 @@ setup() {
   TEST_HOME="$BATS_TEST_TMPDIR/home"
   SOURCE="$BATS_TEST_TMPDIR/skills"
   TARGET="$TEST_HOME/.agents/skills"
+  AGENTS_SOURCE="$BATS_TEST_TMPDIR/agents"
+  AGENTS_TARGET="$TEST_HOME/.claude/agents"
   mkdir -p "$TARGET" "$SOURCE/kept" "$SOURCE/dropped" "$BATS_TEST_TMPDIR/checkout" "$BATS_TEST_TMPDIR/bin"
   # The agent sandbox refuses rsync; the removal under test does not depend on it.
-  printf '%s\n' '#!/usr/bin/env bash' 'cp -R "${@: -2:1}." "${@: -1}"' >"$BATS_TEST_TMPDIR/bin/rsync"
+  printf '%s\n' '#!/usr/bin/env bash' 'src=${@: -2:1}' '[[ -d $src ]] && src=$src.' 'cp -fR "$src" "${@: -1}"' >"$BATS_TEST_TMPDIR/bin/rsync"
   chmod +x "$BATS_TEST_TMPDIR/bin/rsync"
   echo kept >"$SOURCE/kept/SKILL.md"
   echo dropped >"$SOURCE/dropped/SKILL.md"
   cp "$TOOLS/../agents/skills/retired" "$SOURCE/retired"
+  mkdir -p "$AGENTS_SOURCE"
+  echo kept >"$AGENTS_SOURCE/kept.md"
+  echo dropped >"$AGENTS_SOURCE/dropped.md"
+  cp "$TOOLS/../agents/claude-code/agents/retired" "$AGENTS_SOURCE/retired"
 }
 
 # Lets bats clean up the read-only skill directories.
@@ -21,9 +28,11 @@ teardown() {
   chmod -R u+w "$TEST_HOME"
 }
 
-# Enters the shell the way both agent shells do, with SOURCE as the repo's skills.
+# Enters the shell the way both agent shells do, with SOURCE as the repo's
+# skills; CLAUDE_AGENTS_DIR set enters it as the Claude Code shell does.
 enter_shell() {
   env HOME="$TEST_HOME" PATH="$BATS_TEST_TMPDIR/bin:$PATH" TOOLS_DIR="$TOOLS" AGENTS_SKILLS_DIR="$SOURCE" \
+    CLAUDE_AGENTS_DIR="${CLAUDE_AGENTS_DIR:-}" \
     AGENT_ENV_CONFIG_DIR="$BATS_TEST_TMPDIR/config" SKIP_AGENT_SETUP=true \
     bash -c 'cd "$1" && source "$2"' _ "$BATS_TEST_TMPDIR/checkout" "$TOOLS/setup-shared-shell.sh"
 }
@@ -153,4 +162,60 @@ retire_dropped() {
   enter_shell
   [ ! -e "$TEST_HOME/.agents/.llm-tools-displaced/mojo-kept" ]
   [ -f "$TEST_HOME/.agents/.llm-tools-displaced/kept/SKILL.md" ]
+}
+
+@test "the Claude Code shell installs the repo's role agents" {
+  CLAUDE_AGENTS_DIR="$TOOLS/../agents/claude-code/agents" enter_shell
+  cmp "$TOOLS/../agents/claude-code/agents/implementer.md" "$AGENTS_TARGET/implementer.md"
+  cmp "$TOOLS/../agents/claude-code/agents/reviewer.md" "$AGENTS_TARGET/reviewer.md"
+}
+
+@test "shell entry without CLAUDE_AGENTS_DIR installs no agents" {
+  enter_shell
+  [ ! -e "$AGENTS_TARGET" ]
+}
+
+@test "an agent changed in the repo replaces its installed copy" {
+  CLAUDE_AGENTS_DIR="$AGENTS_SOURCE" enter_shell
+  chmod 0444 "$AGENTS_TARGET/kept.md"
+  echo updated >"$AGENTS_SOURCE/kept.md"
+  CLAUDE_AGENTS_DIR="$AGENTS_SOURCE" enter_shell
+  [ "$(cat "$AGENTS_TARGET/kept.md")" = updated ]
+}
+
+@test "an agent retired from the repo is removed on the next entry" {
+  CLAUDE_AGENTS_DIR="$AGENTS_SOURCE" enter_shell
+  [ -f "$AGENTS_TARGET/dropped.md" ]
+  rm "$AGENTS_SOURCE/dropped.md"
+  echo dropped.md >>"$AGENTS_SOURCE/retired"
+  chmod 0444 "$AGENTS_TARGET/dropped.md"
+  CLAUDE_AGENTS_DIR="$AGENTS_SOURCE" enter_shell
+  [ ! -e "$AGENTS_TARGET/dropped.md" ]
+  [ -f "$AGENTS_TARGET/kept.md" ]
+}
+
+@test "a same-named agent from another source is set aside and returned" {
+  mkdir -p "$AGENTS_TARGET"
+  echo theirs >"$AGENTS_TARGET/dropped.md"
+  echo theirs >"$AGENTS_TARGET/other.md"
+  CLAUDE_AGENTS_DIR="$AGENTS_SOURCE" enter_shell
+  [ "$(cat "$AGENTS_TARGET/dropped.md")" = dropped ]
+  rm "$AGENTS_SOURCE/dropped.md"
+  echo dropped.md >>"$AGENTS_SOURCE/retired"
+  CLAUDE_AGENTS_DIR="$AGENTS_SOURCE" enter_shell
+  [ "$(cat "$AGENTS_TARGET/dropped.md")" = theirs ]
+  [ "$(cat "$AGENTS_TARGET/other.md")" = theirs ]
+}
+
+@test "every agent deleted from the repo is listed as retired" {
+  repo="$TOOLS/.."
+  git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || skip "not a git checkout"
+  while read -r agent_file; do
+    [ -f "$repo/agents/claude-code/agents/$agent_file" ] && continue
+    grep -qx "$agent_file" "$repo/agents/claude-code/agents/retired" || {
+      echo "$agent_file left agents/claude-code/agents but is not in its retired list"
+      return 1
+    }
+  done < <(git -C "$repo" log --no-renames --diff-filter=D --format= --name-only -- 'agents/claude-code/agents/*.md' |
+    awk -F/ '{ print $4 }' | sort -u)
 }

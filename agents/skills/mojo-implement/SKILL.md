@@ -161,8 +161,9 @@ fi
    languages this ticket touches: installed skills whose description says
    they hold a language's style. Select only what applies; with none
    installed, there are none to name.
-4. **Dispatch a fresh implementer** with the Agent tool: a general-purpose
-   subagent, never a `fork`, which would inherit this conversation. The prompt
+4. **Dispatch a fresh implementer** with the Agent tool: the `implementer`
+   agent type, or a general-purpose subagent where none is installed; never a
+   `fork`, which would inherit this conversation. The prompt
    is the brief below; the brief is the only channel guaranteed to reach the
    implementer before its first edit, so it carries the standing rules itself
    and points at everything else. Wait for the report; do not edit the
@@ -198,6 +199,11 @@ fi
      implementer with the brief plus a pointer to the earlier report and the
      gap, recorded with step 2's commands. A needed decision outside the
      approved scope: record a `human_gate` and stop.
+   - An implementer stopped at its turn cap returns a notice instead of a
+     report. Never continue it: append the notice to the ticket's report
+     and dispatch a fresh implementer as for unfinished work, pointed at
+     Git (its commits since the base and any uncommitted changes) and that
+     report.
 6. **Review.** Append the implementer's report and your reconciliation to
    the ticket's report below its `Base:` line, then run _Review and
    correction_ below with the ticket as its scope. Advance only once every
@@ -252,13 +258,15 @@ level. A level the reviewer and the proof's author dispute, which neither
 settles by showing a failure, is yours to rule: note the ruling in the
 scope's report for the human.
 
-1. **Dispatch one fresh reviewer** for a ticket, a general-purpose
-   subagent with the reviewer brief below, never a `fork` and never a
-   continued earlier reviewer. Give it the artifact, contract, and proof
-   list only: no rest of the implementer report, no reasoning from this
-   conversation. Record `.next_action = "review <scope> round <r>"` and
-   wait for its report. `integrated` has no reviewer: re-run each item's
-   evidence yourself and mark it proven, broken, or unproven.
+1. **Dispatch one fresh reviewer** for a ticket, the `reviewer` agent
+   type (a general-purpose subagent where none is installed) with the
+   reviewer brief below, never a `fork` and never a continued earlier
+   reviewer. Give it the artifact, contract, and proof list only: no rest
+   of the implementer report, no reasoning from this conversation. Record
+   `.next_action = "review <scope> round <r>"` and wait for its report. A
+   reviewer stopped at its turn cap gave no verdict: record a `human_gate`
+   naming the cap and stop. `integrated` has no reviewer: re-run each
+   item's evidence yourself and mark it proven, broken, or unproven.
 2. **Reconcile the proof list** against the actual code, rerunning the
    evidence items rest on. An item broken or unproven at its level blocks; Minor
    findings never enter the loop. A blocking finding the artifact refutes is
@@ -446,13 +454,13 @@ Design and spec: <references>
 Earlier work: <reports or commits this ticket builds on, if any>
 Guidance: <repository instructions and applicable style skills>
 
-Before your first edit, load the Mojo discipline: invoke the mojo-init,
-mojo-edit-nudge, and mojo-commit skills (or read their SKILL.md under
-~/.agents/skills) and follow them, and invoke any style skills Guidance
-names; repository instructions and tool configuration win where they
-differ. Use mojo-init for initialization facts only; this ticket is your
-work. Minimal edits, one concern per commit, each commit self-contained and
-working, prefactors as their own earlier commit.
+Before your first edit, load the Mojo discipline: the mojo-init,
+mojo-edit-nudge, and mojo-commit skills unless already preloaded, and any
+style skills Guidance names (invoke them or read their SKILL.md under
+~/.agents/skills), and follow them; repository instructions and tool
+configuration win where they differ. Use mojo-init for initialization facts
+only; this ticket is your work. Minimal edits, one concern per commit, each
+commit self-contained and working, prefactors as their own earlier commit.
 
 Standing rules:
 - Work only in this checkout. Do not push or open a PR.
@@ -524,7 +532,7 @@ this conversation.
 ```text
 You are reviewing the ticket <TASK-N> in the repository at <checkout>
 (branch <branch>).
-Invoke the mojo-review skill and follow it.
+Follow the mojo-review skill, invoking it unless already preloaded.
 
 Artifact: the commits <base>..HEAD.
 Contract: <TASK-N>, read through the issue tracker doc <tracker doc>;

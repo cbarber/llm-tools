@@ -1,0 +1,3 @@
+# Agent definitions this repo installed and no longer has, one file name per
+# line. Shell entry removes a listed definition it installed; an unlisted one
+# stays, since checkouts of other branches may still use it.

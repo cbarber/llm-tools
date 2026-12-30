@@ -9,8 +9,9 @@ DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's|
 # shellcheck source=common-helpers.sh
 source "${TOOLS_DIR}/common-helpers.sh"
 
-# Installs this repo's entries (skill directories) into the shared directory
-# $2. $1 lists retired entries, one name per line; the rest are the entries.
+# Installs this repo's entries (skill directories, agent files) into the
+# shared directory $2. $1 lists retired entries, one name per line; the rest
+# are the entries.
 install_repo_entries() {
   local retired_list=$1 target=$2
   shift 2
@@ -36,14 +37,20 @@ install_repo_entries() {
     done
   fi
   for entry in "$@"; do
+    [[ -e "$entry" ]] || continue
     name=$(basename "$entry")
     dest="$target/${name}"
     if [[ -L "$dest" || (-e "$dest" && " ${previous[*]} " != *" ${name} "*) ]]; then
       [[ -e "$displaced/$name" || -L "$displaced/$name" ]] && continue
       mkdir -p "$displaced" 2>/dev/null && mv "$dest" "$displaced/$name" 2>/dev/null || continue
     fi
-    mkdir -p "$dest" 2>/dev/null || true
-    rsync --checksum --recursive "${entry}" "$dest/" 2>/dev/null || true
+    if [[ -d "$entry" ]]; then
+      mkdir -p "$dest" 2>/dev/null || true
+      rsync --checksum --recursive "${entry}" "$dest/" 2>/dev/null || true
+    else
+      mkdir -p "$target" 2>/dev/null || true
+      rsync --checksum "${entry}" "$dest" 2>/dev/null || true
+    fi
     installed+=("$name")
   done
   for name in "${previous[@]}"; do
@@ -54,7 +61,8 @@ install_repo_entries() {
       continue
     fi
     dest="$target/${name}"
-    # The install only creates real directories; a symlink is someone else's.
+    # The install only creates real files and directories; a symlink is
+    # someone else's.
     [[ -L "$dest" ]] && continue
     # Some installed skill directories are read-only.
     chmod -R u+w "$dest" 2>/dev/null || true
@@ -68,6 +76,10 @@ install_repo_entries() {
 
 if [[ -n "${AGENTS_SKILLS_DIR:-}" && -d "${AGENTS_SKILLS_DIR}" ]]; then
   install_repo_entries "${AGENTS_SKILLS_DIR}/retired" "$HOME/.agents/skills" "${AGENTS_SKILLS_DIR}"/*/
+fi
+# Only the Claude Code shell sets this: its role agents are Claude Code's.
+if [[ -n "${CLAUDE_AGENTS_DIR:-}" && -d "${CLAUDE_AGENTS_DIR}" ]]; then
+  install_repo_entries "${CLAUDE_AGENTS_DIR}/retired" "$HOME/.claude/agents" "${CLAUDE_AGENTS_DIR}"/*.md
 fi
 unset -f install_repo_entries
 
