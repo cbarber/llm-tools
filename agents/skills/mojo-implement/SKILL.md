@@ -390,9 +390,8 @@ Record each reviewer's agent id in `.agents` with `role: "reviewer"`.
   2. **Gate:** run the repository's quality gates (the relevant tests) on
      the folded result. A failure is corrected as in step 4.
   3. **Push and open or update the PR.** The fold rewrote history, so push
-     with lease; an open PR for the branch takes the push. Inside the sandbox
-     `gh` needs a writable cache. The body directs the reviewer's focus, in
-     this order:
+     with lease; an open PR for the branch takes the push. The body directs
+     the reviewer's focus, in this order:
      1. **Attention:** one line per decision or claim the human should
         check, each pointing at its commit SHA; "No flags" when there is
         none.
@@ -409,7 +408,6 @@ Record each reviewer's agent id in `.agents` with `role: "reviewer"`.
      No risk tiers and no fixed count of lines. Record the PR:
 
      ```bash
-     export XDG_CACHE_HOME=$(mktemp -d)
      git push --force-with-lease -u origin "$(git branch --show-current)"
      forge pr view >/dev/null 2>&1 || forge pr create --draft --title "<summary>" --body "<summary body>"
      work-record record '.artifacts.pull_request = $u' --arg u "<PR URL>"

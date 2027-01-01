@@ -637,6 +637,11 @@ run_with_outside_bin() {
   [ "$status" -eq 0 ]
 }
 
+@test "gh cache is writable" {
+  run "$SANDBOX_SCRIPT" bash -c 'touch ~/.cache/gh/sandbox-test.txt && rm ~/.cache/gh/sandbox-test.txt'
+  [ "$status" -eq 0 ]
+}
+
 @test "direnv allows are readable but not writable" {
   mkdir -p "$HOME/.local/share/direnv/allow"
   run "$SANDBOX_SCRIPT" ls "$HOME/.local/share/direnv/allow"

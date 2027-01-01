@@ -125,6 +125,8 @@ done
 
 mkdir -p "$HOME/.local/state/opencode" 2>/dev/null || true
 mkdir -p "$HOME/.local/state/work-record" 2>/dev/null || true
+# gh run view --log caches run logs here and fails without it.
+mkdir -p "$HOME/.cache/gh" 2>/dev/null || true
 
 mkdir -p "$HOME/.config/nixsmith/iron-proxy" 2>/dev/null || true
 
@@ -132,6 +134,7 @@ for rw_path in \
   "$HOME/.bun" \
   "$HOME/.cache/claude" \
   "$HOME/.cache/composer" \
+  "$HOME/.cache/gh" \
   "$HOME/.cache/go-build" \
   "$HOME/.cache/golangci-lint" \
   "$HOME/.cache/nix" \
