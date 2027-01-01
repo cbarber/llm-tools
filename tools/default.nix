@@ -9,6 +9,7 @@ let
 
   fence = pkgs.callPackage ./fence { };
   iron-proxy = pkgs.callPackage ./iron-proxy { };
+  microsandbox = pkgs.callPackage ./microsandbox { };
 
   temper = pkgs.writeShellScriptBin "temper" (builtins.readFile ./temper);
   work-record = pkgs.writeShellApplication {
@@ -54,6 +55,7 @@ in
     git-absorb
     fence
     iron-proxy
+    microsandbox
     temper
     work-record
     forge

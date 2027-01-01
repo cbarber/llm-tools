@@ -222,6 +222,11 @@ tokens. `iron-proxy` substitutes the real values in outbound requests, so the
 agent does not receive the raw API keys. The current wrapper falls back to direct
 environment injection if `iron-proxy` is unavailable or fails to start.
 
+**Secret hosts:** `_secretHosts` names the hosts that may receive each variable,
+for example `"_secretHosts": {"JIRA_TOKEN": ["acme.atlassian.net"]}`. Only the
+agent VM (`SANDBOX.md`) uses it, and it requires an entry for every variable
+other than the GitHub, Gitea and Anthropic ones.
+
 **Supported variables** (non-exhaustive):
 
 | Provider | Variable |

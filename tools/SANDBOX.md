@@ -103,6 +103,32 @@ Gaps:
 
 `tools/test-agent-sandbox.bats` checks that the deny list carries these paths, and that a masked socket inside the sandbox is `/dev/null` and refuses connects while an unmasked sibling connects. The launch tests need a run outside the sandbox.
 
+## Agent VM
+
+Fence blocks the mounts and namespaces containers need. `agent-vm.sh` instead runs Claude Code in a Linux microVM ([microsandbox](https://github.com/superradcompany/microsandbox)) with its own Docker daemon, so tools such as Testcontainers work:
+
+```bash
+nix develop .#claude-code-vm
+```
+
+- **Environment.** The VM uses the host's `/nix/store` and time zone. On Linux it also keeps the launching shell's `/nix/store` PATH entries. On macOS the tools are the flake's Linux builds, so packages missing from a binary cache need a Linux builder.
+- **Nix.** `nix develop` and `nix build` work in the VM. Paths already in the host's store are reused; new ones go to a layer that is deleted with the VM, and the host's store is never changed. Only `cache.nixos.org` is used as a binary cache. `AGENT_VM_NIX_DISK` sets the layer's size.
+- **Files.** The project, its git directories, `~/.claude`, `~/.claude.json` and work records are writable at their host paths; `~/.agents` is read-only. `SANDBOX_EXTRA_RO` and `SANDBOX_EXTRA_RW` add paths. Language caches such as `~/.cargo` are not shared.
+- **Secrets.** The VM receives placeholders, and iron-proxy replaces them only in the `Authorization` and `X-Api-Key` headers of requests to each secret's hosts. GitHub, Gitea and Anthropic hosts are built in; any other variable needs an entry in `_secretHosts` (see `AGENT_API_AUTH.md`), and the launch is refused without one. The launch also fails if iron-proxy does not start.
+- **Claude login.** The VM gets a placeholder for the current access token, and the refresh token stays on the host. When the token expires, run `claude` on the host to renew it, then relaunch.
+- **Protected files.** The agent is root in the VM, so read-only mounts there do not bind it. The git config, git hooks, the files linking a worktree to its repository and writable PATH directories are made read-only on the host around the microsandbox process, with `bwrap` on Linux and `sandbox-exec` on macOS.
+- **Docker.** Images and volumes persist per project. A second session in the same project gets a temporary disk. `AGENT_VM_MEMORY`, `AGENT_VM_CPUS` and `AGENT_VM_DOCKER_DISK` set sizes.
+
+Gaps:
+
+- **DNS** is resolved by microsandbox, not iron-proxy, so lookups can carry data out.
+- **Containers** do not trust the iron-proxy CA, so HTTPS from inside one fails unless it is given `/run/agent-vm/ca.crt`.
+- **Disk limits.** microsandbox lets a session add 4 GiB to each shared directory. `~/.cache` and `~/go` are on the VM's own 20 GiB disk, which is deleted with it.
+- **PATH symlinks** are not checked as they are for fence: a link in a PATH directory can lead to a file the VM can write.
+- **macOS** is untested.
+
+`tools/test-agent-vm.bats` boots real VMs and must run outside the sandbox.
+
 ## Disabling the Sandbox
 
 ```bash
