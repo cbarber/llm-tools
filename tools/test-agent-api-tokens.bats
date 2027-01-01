@@ -64,7 +64,7 @@ teardown() {
   printf '%s\n' '{"repos":{"git.thingiedoo.com/cbarber":{"GITEA_TOKEN":"test-token"}}}' > "$TEST_HOME/.config/nixsmith/secrets.json"
   mkdir -p "$TEST_HOME/.config/nixsmith/tea"
   printf '%s\n' 'legacy-token-config' > "$TEST_HOME/.config/nixsmith/tea/config.yml"
-  printf '%s\n' '#!/usr/bin/env bash' 'printf "%s|%s|%s\n" "$GITEA_INSTANCE_URL" "$GITEA_TOKEN" "$*" >> "$TEA_CALLS"' '[[ "$*" == "api /repos/{owner}/{repo} --output /dev/null" ]]' > "$TEST_BIN/tea"
+  printf '%s\n' '#!/usr/bin/env bash' 'printf "%s|%s|%s\n" "$GITEA_INSTANCE_URL" "$GITEA_TOKEN" "$*" >> "$TEA_CALLS"' '[[ "$*" == "api /repos/cbarber/project --output /dev/null" ]]' > "$TEST_BIN/tea"
   chmod +x "$TEST_BIN/tea"
 
   run env HOME="$TEST_HOME" PATH="$TEST_BIN:$PATH" TEA_CALLS="$TEST_HOME/tea-calls" \
@@ -72,8 +72,27 @@ teardown() {
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"Agent API tokens verified"* ]]
-  grep -Fxq 'https://git.thingiedoo.com|test-token|api /repos/{owner}/{repo} --output /dev/null' "$TEST_HOME/tea-calls"
+  grep -Fxq 'https://git.thingiedoo.com|test-token|api /repos/cbarber/project --output /dev/null' "$TEST_HOME/tea-calls"
   [ ! -e "$TEST_HOME/.config/nixsmith/tea/config.yml" ]
+}
+
+@test "Gitea verification works from a bare repository root" {
+  # A worktree container: .git names a bare repository beside it.
+  local root="$TEST_REPO/container"
+  mkdir "$root"
+  git init -q --bare "$root/.bare"
+  printf 'gitdir: ./.bare\n' > "$root/.git"
+  git -C "$root" remote add origin git@git.thingiedoo.com:cbarber/project.git
+  printf '%s\n' '{"repos":{"git.thingiedoo.com/cbarber":{"GITEA_TOKEN":"test-token"}}}' > "$TEST_HOME/.config/nixsmith/secrets.json"
+  # Tea 0.16 runs `git rev-parse --show-toplevel` in any repository it starts in.
+  printf '%s\n' '#!/usr/bin/env bash' 'if git rev-parse --git-dir >/dev/null 2>&1; then git rev-parse --show-toplevel >/dev/null || exit 1; fi' '[[ "$*" == "api /repos/cbarber/project --output /dev/null" ]]' > "$TEST_BIN/tea"
+  chmod +x "$TEST_BIN/tea"
+
+  run env HOME="$TEST_HOME" PATH="$TEST_BIN:$PATH" \
+    bash -c 'cd "$1"; "$2"' _ "$root" "$SETUP_SCRIPT"
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Agent API tokens verified"* ]]
 }
 
 @test "failed Gitea verification fails setup" {
