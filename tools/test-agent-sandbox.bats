@@ -624,6 +624,23 @@ run_with_outside_bin() {
   [ "$output" = "ok" ]
 }
 
+@test "SANDBOX_EXTRA_RW passes /dev paths through as openable devices" {
+  [[ "$(uname -s)" == "Linux" ]] || skip "Linux only"
+  # /dev/net/tun is absent from the minimal /dev and world-writable on most hosts.
+  local dev=""
+  for dev in /dev/net/tun /dev/nvidiactl /dev/fuse ""; do
+    [[ -n "$dev" && -c "$dev" && -r "$dev" && -w "$dev" ]] && break
+  done
+  [[ -n "$dev" ]] || skip "no world-accessible device node"
+
+  run "$SANDBOX_SCRIPT" bash -c "exec 3<>$dev"
+  [ "$status" -ne 0 ]
+  run env SANDBOX_EXTRA_RW="$dev" "$SANDBOX_SCRIPT" bash -c "exec 3<>$dev && echo opened"
+  echo "# output: $output" >&3
+  [ "$status" -eq 0 ]
+  [ "$output" = "opened" ]
+}
+
 @test "agent config directories are writable" {
   mkdir -p "$HOME/.config/opencode" "$HOME/.claude"
   run "$SANDBOX_SCRIPT" bash -c 'touch ~/.config/opencode/sandbox-test.txt && rm ~/.config/opencode/sandbox-test.txt'

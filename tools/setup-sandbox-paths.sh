@@ -3,7 +3,8 @@
 #
 # Populates SANDBOX_MOUNTS_RO and SANDBOX_MOUNTS_RW with paths that need to
 # be accessible inside the sandbox. The caller (agent-sandbox.sh) turns these
-# into fence's allowRead/allowWrite config entries.
+# into fence's allowRead/allowWrite config entries. SANDBOX_DEVICES holds the
+# /dev paths it turns into devices.allow.
 #
 # Also exports GIT_CONFIG_COUNT/GIT_CONFIG_KEY_n/GIT_CONFIG_VALUE_n so the
 # sandboxed git forces GitHub remotes through HTTPS + the git-credential-
@@ -172,7 +173,15 @@ if [[ -n "${SANDBOX_EXTRA_RO:-}" ]]; then
 fi
 if [[ -n "${SANDBOX_EXTRA_RW:-}" ]]; then
   IFS=':' read -ra EXTRA_RW <<<"$SANDBOX_EXTRA_RW"
-  for path in "${EXTRA_RW[@]}"; do add_mount_rw "$path"; done
+  for path in "${EXTRA_RW[@]}"; do
+    # allowWrite binds are nodev, so a device node mounted that way cannot be
+    # opened. devices.allow is Linux-only; /dev/shm holds files, not devices.
+    if [[ "$(uname -s)" == "Linux" && "$path" == /dev/?* && ! "$path" =~ ^/dev/shm(/|$) ]]; then
+      SANDBOX_DEVICES+=("$path")
+    else
+      add_mount_rw "$path"
+    fi
+  done
 fi
 
 # ---------------------------------------------------------------------------
@@ -285,5 +294,5 @@ unset -f set_scoped_secrets
 # the sandbox. Colon-separated, matching the SANDBOX_EXTRA_RO/RW convention.
 # These are injected via bwrap --setenv by the caller (agent-sandbox.sh).
 NIXSMITH_SANDBOX_RO=$(IFS=:; echo "${SANDBOX_MOUNTS_RO[*]}")
-NIXSMITH_SANDBOX_RW=$(IFS=:; echo "${SANDBOX_MOUNTS_RW[*]}")
+NIXSMITH_SANDBOX_RW=$(IFS=:; echo "${SANDBOX_MOUNTS_RW[*]}${SANDBOX_DEVICES[*]:+:${SANDBOX_DEVICES[*]}}")
 export NIXSMITH_SANDBOX_RO NIXSMITH_SANDBOX_RW

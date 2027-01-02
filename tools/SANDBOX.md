@@ -25,7 +25,7 @@ Agents run in a deny-by-default sandbox via [fence](https://github.com/fencesand
 Key environment variables:
 
 - `SANDBOX_EXTRA_RO=path1:path2` — additional read-only paths
-- `SANDBOX_EXTRA_RW=path1:path2` — additional read-write paths
+- `SANDBOX_EXTRA_RW=path1:path2` — additional read-write paths. On Linux, paths under `/dev/` (except `/dev/shm`) go to fence's `devices.allow`, because `allowWrite` mounts are `nodev` and a device node on one cannot be opened. For an NVIDIA GPU: `/dev/nvidiactl:/dev/nvidia0:/dev/nvidia-uvm:/dev/nvidia-uvm-tools:/dev/nvidia-modeset:/dev/dri`. This exposes the GPU driver's ioctl interface to the agent
 - `SANDBOX_LOCAL_OUTBOUND_PORTS=5432:6379` — host loopback ports available inside Fence on Linux
 - `FENCE_PATH` — path to the `fence` binary (set by the nix shellHook)
 

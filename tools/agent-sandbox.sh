@@ -10,7 +10,8 @@
 #
 # Environment variables:
 #   SANDBOX_EXTRA_RO    - colon-separated additional read-only paths
-#   SANDBOX_EXTRA_RW    - colon-separated additional read-write paths
+#   SANDBOX_EXTRA_RW    - colon-separated additional read-write paths; /dev paths
+#                         are passed through as devices on Linux
 #   SANDBOX_LOCAL_OUTBOUND_PORTS - colon-separated host loopback ports to bridge on Linux
 #   OPENCODE_PORT       - opencode API port to bridge on Linux
 
@@ -24,6 +25,7 @@ source "${TOOLS_DIR:-$(dirname "$0")}/common-helpers.sh"
 
 SANDBOX_MOUNTS_RO=()
 SANDBOX_MOUNTS_RW=()
+SANDBOX_DEVICES=()
 
 mkdir -p "$HOME/.config/nixsmith" 2>/dev/null || true
 
@@ -78,6 +80,7 @@ _dbg "iron-proxy binary: ${IRON_PROXY_BIN:-<not found>}"
 #
 # allowRead  ← SANDBOX_MOUNTS_RO  (built by setup-sandbox-paths.sh)
 # allowWrite ← SANDBOX_MOUNTS_RW  (built by setup-sandbox-paths.sh)
+# devices.allow ← SANDBOX_DEVICES (/dev entries of SANDBOX_EXTRA_RW)
 # denyWrite  ← secrets + ssh keys + .git/config
 
 _FENCE_CFG=$(mktemp /tmp/fence-XXXXXX.json)
@@ -324,6 +327,7 @@ _deny_write_json=$(printf '%s\n' "${_deny_write[@]}"               | jq -R . | j
 _deny_read_json=$(printf '%s\n' "${_deny_read[@]}"                 | jq -R . | jq -s .)
 _allow_read_json=$(printf '%s\n' "${_system_ro[@]}" "${SANDBOX_MOUNTS_RO[@]:-}" "${SANDBOX_MOUNTS_RW[@]:-}" | jq -R . | jq -s .)
 _allow_write_json=$(printf '%s\n' "/tmp" "${SANDBOX_MOUNTS_RW[@]:-}"            | jq -R . | jq -s .)
+_devices_json=$(printf '%s\n' "${SANDBOX_DEVICES[@]:-}" | jq -R 'select(length > 0)' | jq -s .)
 _local_ports=()
 if [[ -n "${SANDBOX_LOCAL_OUTBOUND_PORTS:-}" ]]; then
   IFS=':' read -ra _local_ports <<< "$SANDBOX_LOCAL_OUTBOUND_PORTS"
@@ -342,6 +346,7 @@ jq -n \
   --argjson allowLocalOutboundPorts "$_local_ports_json" \
   --argjson denyRead   "$_deny_read_json" \
   --argjson denyWrite  "$_deny_write_json" \
+  --argjson devices    "$_devices_json" \
   '{
     allowPty: true,
     network: {
@@ -357,6 +362,9 @@ jq -n \
       allowWrite: $allowWrite,
       denyRead:   $denyRead,
       denyWrite:  $denyWrite
+    },
+    devices: {
+      allow: $devices
     },
     command: {
       useDefaults: false
@@ -586,7 +594,7 @@ fi
 
 _dbg "exec fence: $FENCE_BIN ${FENCE_ARGS[*]}"
 unset _git_cfg _deny_read _deny_write _system_ro SANDBOX_GIT_HOOKS_DIR
-unset _deny_write_json _allow_read_json _allow_write_json _local_ports _local_ports_json _port
+unset _deny_write_json _allow_read_json _allow_write_json _devices_json _local_ports _local_ports_json _port
 
 # Run fence as a child (not exec) so the EXIT trap fires and kills iron-proxy.
 "$FENCE_BIN" "${FENCE_ARGS[@]}" -- "$@"
