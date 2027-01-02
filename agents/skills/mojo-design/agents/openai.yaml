@@ -1,0 +1,5 @@
+interface:
+  display_name: "Mojo Design"
+  short_description: "Settle product, system, and program design"
+policy:
+  allow_implicit_invocation: false

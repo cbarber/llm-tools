@@ -18,13 +18,16 @@ jobs:
   test-linux:
     name: Test Sandbox on Linux
     runs-on: ubuntu-latest
+    env:
+      # install-nix-action moves an unset TMPDIR outside the sandbox's /tmp.
+      TMPDIR: /tmp
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@v21
+        uses: cachix/install-nix-action@v31
 
       - name: Configure AppArmor for bubblewrap
         run: |

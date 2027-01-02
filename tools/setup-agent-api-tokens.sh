@@ -226,12 +226,15 @@ setup_github() {
   echo ""
 }
 
-# Tea supports an in-memory login when both variables are present.
+# Tea supports an in-memory login when both variables are present. Tea 0.16
+# runs `git rev-parse --show-toplevel` in any repository it starts in, which
+# fails in a bare one, so it runs from / with the repo named from the remote.
 verify_gitea() {
   local gitea_url="$1" token="$2"
-  local verify_output
-  if ! verify_output=$(GITEA_INSTANCE_URL="$gitea_url" GITEA_TOKEN="$token" \
-    tea api "/repos/{owner}/{repo}" --output /dev/null 2>&1); then
+  local verify_output repo_url
+  repo_url=$(extract_repo_url) || return 1
+  if ! verify_output=$(cd / && GITEA_INSTANCE_URL="$gitea_url" GITEA_TOKEN="$token" \
+    tea api "/repos/${repo_url#*/}" --output /dev/null 2>&1); then
     echo "Tea CLI output:" >&2
     echo "$verify_output" >&2
     return 1

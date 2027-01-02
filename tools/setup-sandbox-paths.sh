@@ -3,7 +3,8 @@
 #
 # Populates SANDBOX_MOUNTS_RO and SANDBOX_MOUNTS_RW with paths that need to
 # be accessible inside the sandbox. The caller (agent-sandbox.sh) turns these
-# into fence's allowRead/allowWrite config entries.
+# into fence's allowRead/allowWrite config entries. SANDBOX_DEVICES holds the
+# /dev paths it turns into devices.allow.
 #
 # Also exports GIT_CONFIG_COUNT/GIT_CONFIG_KEY_n/GIT_CONFIG_VALUE_n so the
 # sandboxed git forces GitHub remotes through HTTPS + the git-credential-
@@ -90,6 +91,11 @@ _add_git_cfg() { _git_cfg_keys+=("$1"); _git_cfg_values+=("$2"); }
 _add_git_cfg "url.https://github.com/.insteadOf" "git@github.com:"
 _add_git_cfg "credential.https://github.com.helper" "!git-credential-nixsmith"
 
+# Every commit carries the agent's trailer whatever the agent was told. The
+# hooks live beside this script, in the Nix store, which the agent cannot write.
+SANDBOX_GIT_HOOKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/git-hooks"
+_add_git_cfg "core.hooksPath" "$SANDBOX_GIT_HOOKS_DIR"
+
 # Allowlisted identity/preference passthrough from the user's real gitconfig.
 # Deliberately narrow — the rest of the user's config is never read into the
 # sandbox; it can carry directives (an https->ssh url.insteadOf, diff.external,
@@ -113,11 +119,15 @@ unset _git_cfg_keys _git_cfg_values _i
 # shellcheck disable=SC2066
 for ro_path in \
   "$HOME/.agents" \
+  "$HOME/.local/share/direnv" \
   "$HOME/.config/nixsmith/iron-proxy"; do
   [[ -e "$ro_path" ]] && SANDBOX_MOUNTS_RO+=("$ro_path")
 done
 
 mkdir -p "$HOME/.local/state/opencode" 2>/dev/null || true
+mkdir -p "$HOME/.local/state/work-record" 2>/dev/null || true
+# gh run view --log caches run logs here and fails without it.
+mkdir -p "$HOME/.cache/gh" 2>/dev/null || true
 
 mkdir -p "$HOME/.config/nixsmith/iron-proxy" 2>/dev/null || true
 
@@ -125,6 +135,7 @@ for rw_path in \
   "$HOME/.bun" \
   "$HOME/.cache/claude" \
   "$HOME/.cache/composer" \
+  "$HOME/.cache/gh" \
   "$HOME/.cache/go-build" \
   "$HOME/.cache/golangci-lint" \
   "$HOME/.cache/nix" \
@@ -140,11 +151,11 @@ for rw_path in \
   "$HOME/.gradle" \
   "$HOME/.hex" \
   "$HOME/.local/share/claude" \
-  "$HOME/.local/share/direnv" \
   "$HOME/.local/share/opencode" \
   "$HOME/.local/share/opentui" \
   "$HOME/.local/share/pnpm" \
   "$HOME/.local/state/opencode" \
+  "$HOME/.local/state/work-record" \
   "$HOME/.m2" \
   "$HOME/.mix" \
   "$HOME/.npm" \
@@ -162,7 +173,15 @@ if [[ -n "${SANDBOX_EXTRA_RO:-}" ]]; then
 fi
 if [[ -n "${SANDBOX_EXTRA_RW:-}" ]]; then
   IFS=':' read -ra EXTRA_RW <<<"$SANDBOX_EXTRA_RW"
-  for path in "${EXTRA_RW[@]}"; do add_mount_rw "$path"; done
+  for path in "${EXTRA_RW[@]}"; do
+    # allowWrite binds are nodev, so a device node mounted that way cannot be
+    # opened. devices.allow is Linux-only; /dev/shm holds files, not devices.
+    if [[ "$(uname -s)" == "Linux" && "$path" == /dev/?* && ! "$path" =~ ^/dev/shm(/|$) ]]; then
+      SANDBOX_DEVICES+=("$path")
+    else
+      add_mount_rw "$path"
+    fi
+  done
 fi
 
 # ---------------------------------------------------------------------------
@@ -183,6 +202,8 @@ NIXSMITH_SECRETS_ENV=""
 NIXSMITH_DERIVED_ENV=""
 NIXSMITH_GITEA_HOST=""
 NIXSMITH_OPENCODE_OAUTH_PROVIDERS="[]"
+NIXSMITH_CLAUDE_OAUTH="false"
+NIXSMITH_SECRET_HOSTS="{}"
 
 set_scoped_secrets() {
   local selected_scope="$1"
@@ -191,20 +212,31 @@ set_scoped_secrets() {
 
   if ! jq -e '
     type == "object" and
-    ([to_entries[] | select(.key != "_opencodeAuth") |
+    ([to_entries[] | select(.key != "_opencodeAuth" and .key != "_claudeAuth" and .key != "_secretHosts") |
       (.key | test("^[A-Za-z_][A-Za-z0-9_]*$")) and (.value | type == "string")] | all) and
     (if has("_opencodeAuth") then
       (._opencodeAuth | type == "object" and
         ((.oauthProviders // []) | type == "array" and all(.[]; type == "string" and length > 0)))
+    else true end) and
+    (if has("_claudeAuth") then
+      (._claudeAuth | type == "object" and
+        ((.oauth // false) | type == "boolean"))
+    else true end) and
+    (if has("_secretHosts") then
+      (._secretHosts | type == "object" and
+        all(.[]; type == "array" and length > 0 and
+          all(.[]; type == "string" and test("^(\\*\\.)?[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$"))))
     else true end)
   ' <<< "$selected_scope" >/dev/null; then
-    echo "Invalid entry in ${NIXSMITH_SECRETS_FILE}: environment keys must be variable names, values must be strings, and _opencodeAuth.oauthProviders must be an array of provider IDs." >&2
+    echo "Invalid entry in ${NIXSMITH_SECRETS_FILE}: environment keys must be variable names, values must be strings, _opencodeAuth.oauthProviders must be an array of provider IDs, _claudeAuth.oauth must be a boolean, and _secretHosts must map variable names to arrays of host names." >&2
     return 1
   fi
 
-  NIXSMITH_SECRETS_ENV=$(jq -r 'to_entries[] | select(.key != "_opencodeAuth" and .key != "GITEA_INSTANCE_URL") | "\(.key)=\(.value)"' <<< "$selected_scope")
+  NIXSMITH_SECRETS_ENV=$(jq -r 'to_entries[] | select(.key != "_opencodeAuth" and .key != "_claudeAuth" and .key != "_secretHosts" and .key != "GITEA_INSTANCE_URL") | "\(.key)=\(.value)"' <<< "$selected_scope")
   [[ -z "$NIXSMITH_SECRETS_ENV" ]] || NIXSMITH_SECRETS_ENV+=$'\n'
   NIXSMITH_OPENCODE_OAUTH_PROVIDERS=$(jq -c '._opencodeAuth.oauthProviders // [] | unique' <<< "$selected_scope")
+  NIXSMITH_CLAUDE_OAUTH=$(jq -r 'if ._claudeAuth.oauth == true then "true" else "false" end' <<< "$selected_scope")
+  NIXSMITH_SECRET_HOSTS=$(jq -c '._secretHosts // {}' <<< "$selected_scope")
 
   if jq -e 'has("GITEA_TOKEN")' <<< "$selected_scope" >/dev/null; then
     repo_url=$(extract_repo_url 2>/dev/null || true)
@@ -254,16 +286,13 @@ if [[ -f "$NIXSMITH_SECRETS_FILE" ]] && command -v jq >/dev/null 2>&1; then
   unset _secrets_valid
 fi
 
-export NIXSMITH_SECRETS_ENV NIXSMITH_DERIVED_ENV NIXSMITH_GITEA_HOST NIXSMITH_OPENCODE_OAUTH_PROVIDERS
+export NIXSMITH_SECRETS_ENV NIXSMITH_DERIVED_ENV NIXSMITH_GITEA_HOST
+export NIXSMITH_OPENCODE_OAUTH_PROVIDERS NIXSMITH_CLAUDE_OAUTH
 unset -f set_scoped_secrets
-
-if [[ "${AGENT_SANDBOX_BIND_HOME:-false}" == "true" ]]; then
-  SANDBOX_MOUNTS_RW+=("$HOME")
-fi
 
 # Serialize mount lists into env vars so forge doctor can display them inside
 # the sandbox. Colon-separated, matching the SANDBOX_EXTRA_RO/RW convention.
 # These are injected via bwrap --setenv by the caller (agent-sandbox.sh).
 NIXSMITH_SANDBOX_RO=$(IFS=:; echo "${SANDBOX_MOUNTS_RO[*]}")
-NIXSMITH_SANDBOX_RW=$(IFS=:; echo "${SANDBOX_MOUNTS_RW[*]}")
+NIXSMITH_SANDBOX_RW=$(IFS=:; echo "${SANDBOX_MOUNTS_RW[*]}${SANDBOX_DEVICES[*]:+:${SANDBOX_DEVICES[*]}}")
 export NIXSMITH_SANDBOX_RO NIXSMITH_SANDBOX_RW

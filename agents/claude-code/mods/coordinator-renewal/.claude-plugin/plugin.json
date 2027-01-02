@@ -1,0 +1,5 @@
+{
+  "name": "coordinator-renewal",
+  "version": "0.1.0",
+  "description": "Continues the coordinating session's approved work from the work record, and renews it past a context threshold: /mojo-handoff, /compact, then /mojo-resume"
+}

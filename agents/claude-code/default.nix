@@ -1,4 +1,8 @@
-{ pkgs, tools }:
+{
+  pkgs,
+  tools,
+  sandbox ? ../../tools/agent-sandbox.sh,
+}:
 
 pkgs.mkShell {
   name = "claude-code-shell";
@@ -19,8 +23,10 @@ pkgs.mkShell {
     export GIT_EDITOR="git-agent-editor"
     export SETTINGS_TEMPLATE="${./settings.template.json}"
     export SETUP_SETTINGS_SCRIPT="${./setup-settings.sh}"
-    export AGENT_SANDBOX_SCRIPT="${../../tools/agent-sandbox.sh}"
+    export AGENT_SANDBOX_SCRIPT="${sandbox}"
     export AGENTS_SKILLS_DIR="${../../agents/skills}"
+    export CLAUDE_AGENTS_DIR="${./agents}"
+    export CLAUDE_CODE_PLUGIN_DIRS="${./mods/coordinator-renewal}''${CLAUDE_CODE_PLUGIN_DIRS:+:$CLAUDE_CODE_PLUGIN_DIRS}"
     export TOOLS_DIR="${../../tools}"
     export FENCE_PATH="${tools.fence}/bin/fence"
     export IRON_PROXY_PATH="${tools.iron-proxy}/bin/iron-proxy"
